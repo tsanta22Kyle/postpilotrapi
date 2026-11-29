@@ -31,6 +31,11 @@ In this project, `src/main.ts` creates the app and listens on `PORT` (3000 by de
 
 When a task says how to test, follow it. When it says nothing, cover the behaviour you change with focused tests rather than adding broad e2e suites.
 
+## Language conventions
+
+- Write all repository content and collaboration metadata in English, including source identifiers and comments, documentation, changelog entries, pull request titles and descriptions, and commit messages.
+- Do not add French wording to repository files, pull requests, or commits. Translate French text when a task requires changing that text.
+
 ## Changelog and package release notes
 
 - Update the root `CHANGELOG.md` for every substantive repository change, including features, bug fixes, refactors, tests, dependency/configuration/CI changes, documentation, and other maintenance. Add entries under `Unreleased` in the appropriate category. A changelog-only edit does not need another changelog entry.
