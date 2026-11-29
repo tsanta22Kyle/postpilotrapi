@@ -1,5 +1,1502 @@
-openapi: 3.1.0
+openapi: 3.2.1
 info:
-  title: PostPilotR API
-  version: 0.0.1
-paths: {}
+  title: POSTPILOTR API
+  version: 1.0.0
+  summary: API contract for the POSTPILOTR social media content platform
+  description: |
+    POSTPILOTR is a social media management and content automation platform.
+    It helps brands organize their identity and editorial strategy, create
+    marketing campaigns, generate branded text and visual content, plan
+    publications across social networks, schedule their distribution, and
+    monitor publication performance.
+
+    The API supports brand management, brand context and visual identity,
+    media assets, campaigns and editorial planning, posts and their designs,
+    AI-assisted content generation, connected social accounts, publications,
+    and analytics.
+  contact:
+    name: POSTPILOTR Engineering
+servers:
+  - url: https://postpilotrapi.devikapps.com/api/v1
+    description: PreProduction placeholder
+  - url: http://localhost:3001/api/v1
+    description: Local development
+security:
+  - bearerAuth: []
+tags:
+  - name: Account
+  - name: Brands
+  - name: Brand context
+  - name: Brand kit
+  - name: Assets
+  - name: Campaigns
+  - name: Planning
+  - name: Posts
+  - name: Designs
+  - name: Generations
+  - name: Social accounts
+  - name: Publications
+  - name: Analytics
+paths:
+  /me:
+    get:
+      tags: [Account]
+      operationId: getCurrentUser
+      summary: Get the authenticated user
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [Account]
+      operationId: updateCurrentUser
+      summary: Update profile and preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateUserRequest' }
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        default: { $ref: '#/components/responses/Problem' }
+  /brands:
+    get:
+      tags: [Brands]
+      operationId: listBrands
+      summary: List brands accessible to the current user
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Brand page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandPage'
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Brands]
+      operationId: createBrand
+      summary: Create a brand workspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBrandRequest' }
+      responses:
+        '201':
+          description: Brand created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Brand' }
+        default: { $ref: '#/components/responses/Problem' }
+  /brands/{brandId}:
+    parameters:
+      - $ref: '#/components/parameters/BrandId'
+    get:
+      tags: [Brands]
+      operationId: getBrand
+      summary: Get a brand
+      responses:
+        '200':
+          description: Brand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Brand' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [Brands]
+      operationId: updateBrand
+      summary: Update brand profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateBrandRequest' }
+      responses:
+        '200':
+          description: Updated brand
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Brand' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Brands]
+      operationId: archiveBrand
+      summary: Archive a brand
+      responses:
+        '204': { description: Brand archived }
+        default: { $ref: '#/components/responses/Problem' }
+  /brands/{brandId}/context:
+    parameters:
+      - $ref: '#/components/parameters/BrandId'
+    get:
+      tags: [Brand context]
+      operationId: getBrandContext
+      summary: Get structured business knowledge used by generation
+      responses:
+        '200':
+          description: Brand context
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BrandContext' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Brand context]
+      operationId: upsertBrandContext
+      summary: Replace structured brand context
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BrandContextInput' }
+      responses:
+        '200':
+          description: Saved context
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BrandContext' }
+        default: { $ref: '#/components/responses/Problem' }
+  /brands/{brandId}/brand-kit:
+    parameters:
+      - $ref: '#/components/parameters/BrandId'
+    get:
+      tags: [Brand kit]
+      operationId: getBrandKit
+      summary: Get visual identity settings
+      responses:
+        '200':
+          description: Brand kit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BrandKit' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Brand kit]
+      operationId: updateBrandKit
+      summary: Create or replace visual identity settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BrandKitInput' }
+      responses:
+        '200':
+          description: Saved brand kit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BrandKit' }
+        default: { $ref: '#/components/responses/Problem' }
+  /brands/{brandId}/assets:
+    parameters:
+      - $ref: '#/components/parameters/BrandId'
+    get:
+      tags: [Assets]
+      operationId: listAssets
+      summary: List brand media assets
+      parameters:
+        - name: type
+          in: query
+          schema: { $ref: '#/components/schemas/AssetType' }
+        - name: search
+          in: query
+          schema: { type: string }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Asset page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssetPage' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Assets]
+      operationId: requestAssetUpload
+      summary: Initialize a media upload and obtain a temporary upload URL
+      description: The API returns a short-lived, file-scoped presigned URL. The client uploads the file to object storage using that URL, then calls the completion endpoint. Storage credentials are never exposed to the client.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssetUploadRequest' }
+      responses:
+        '201':
+          description: Upload initialized
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssetUploadResponse' }
+        default: { $ref: '#/components/responses/Problem' }
+  /brands/{brandId}/assets/{assetId}/complete-upload:
+    parameters:
+      - $ref: '#/components/parameters/BrandId'
+      - name: assetId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/UUID' }
+    post:
+      tags: [Assets]
+      operationId: completeAssetUpload
+      summary: Complete an asset upload and start media processing
+      responses:
+        '202':
+          description: Processing accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Asset' }
+        default: { $ref: '#/components/responses/Problem' }
+  /brands/{brandId}/assets/{assetId}:
+    parameters:
+      - $ref: '#/components/parameters/BrandId'
+      - name: assetId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/UUID' }
+    get:
+      tags: [Assets]
+      operationId: getAsset
+      summary: Get an asset and its metadata
+      responses:
+        '200':
+          description: Asset
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Asset' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Assets]
+      operationId: deleteAsset
+      summary: Delete an asset
+      responses:
+        '204': { description: Asset deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /campaigns:
+    get:
+      tags: [Campaigns]
+      operationId: listCampaigns
+      summary: List campaigns
+      parameters:
+        - name: brandId
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/UUID' }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/CampaignStatus' }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Campaign page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CampaignPage' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Campaigns]
+      operationId: createCampaign
+      summary: Create an editorial campaign
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCampaignRequest' }
+      responses:
+        '201':
+          description: Campaign created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+        default: { $ref: '#/components/responses/Problem' }
+  /campaigns/{campaignId}:
+    parameters:
+      - name: campaignId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/UUID' }
+    get:
+      tags: [Campaigns]
+      operationId: getCampaign
+      summary: Get campaign details
+      responses:
+        '200':
+          description: Campaign
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [Campaigns]
+      operationId: updateCampaign
+      summary: Update campaign settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCampaignRequest' }
+      responses:
+        '200':
+          description: Updated campaign
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Campaigns]
+      operationId: archiveCampaign
+      summary: Archive campaign
+      responses:
+        '204': { description: Campaign archived }
+        default: { $ref: '#/components/responses/Problem' }
+  /campaigns/{campaignId}/planning:
+    parameters:
+      - name: campaignId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/UUID' }
+    get:
+      tags: [Planning]
+      operationId: getCampaignPlanning
+      summary: Get the current editorial plan
+      responses:
+        '200':
+          description: Editorial plan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Planning' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Planning]
+      operationId: generateCampaignPlanning
+      summary: Generate a proposed editorial plan
+      description: Asynchronous operation. Returns a generation resource to track.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GeneratePlanningRequest' }
+      responses:
+        '202':
+          description: Planning generation queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationAccepted' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Planning]
+      operationId: saveCampaignPlanning
+      summary: Save or edit the proposed plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlanningInput' }
+      responses:
+        '200':
+          description: Saved plan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Planning' }
+        default: { $ref: '#/components/responses/Problem' }
+  /campaigns/{campaignId}/planning/approve:
+    parameters:
+      - name: campaignId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/UUID' }
+    post:
+      tags: [Planning]
+      operationId: approveCampaignPlanning
+      summary: Approve the editorial plan
+      responses:
+        '200':
+          description: Plan approved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Planning' }
+        default: { $ref: '#/components/responses/Problem' }
+  /posts:
+    get:
+      tags: [Posts]
+      operationId: listPosts
+      summary: List posts with calendar and status filters
+      parameters:
+        - name: brandId
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/UUID' }
+        - name: campaignId
+          in: query
+          schema: { $ref: '#/components/schemas/UUID' }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/PostStatus' }
+        - name: from
+          in: query
+          description: Inclusive UTC date-time lower bound
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          description: Exclusive UTC date-time upper bound
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Post page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PostPage' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Posts]
+      operationId: createPost
+      summary: Create an individual post draft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePostRequest' }
+      responses:
+        '201':
+          description: Post created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Post' }
+        default: { $ref: '#/components/responses/Problem' }
+  /posts/{postId}:
+    parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/UUID' }
+    get:
+      tags: [Posts]
+      operationId: getPost
+      summary: Get post details
+      responses:
+        '200':
+          description: Post
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Post' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [Posts]
+      operationId: updatePost
+      summary: Update post content or metadata
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePostRequest' }
+      responses:
+        '200':
+          description: Updated post
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Post' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Posts]
+      operationId: deletePost
+      summary: Delete a draft post
+      responses:
+        '204': { description: Post deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /posts/{postId}/design:
+    parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/UUID' }
+    get:
+      tags: [Designs]
+      operationId: getPostDesign
+      summary: Get editable layered design document
+      responses:
+        '200':
+          description: Design document
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignDocument' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Designs]
+      operationId: savePostDesign
+      summary: Save the full design document
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DesignDocumentInput' }
+      responses:
+        '200':
+          description: Saved design
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesignDocument' }
+        '412':
+          description: Design was modified by another request
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /posts/{postId}/design/preview:
+    parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/UUID' }
+    post:
+      tags: [Designs]
+      operationId: renderDesignPreview
+      summary: Request a preview render
+      description: Rendering is asynchronous; the returned generation can be polled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RenderPreviewRequest' }
+      responses:
+        '202':
+          description: Preview render queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationAccepted' }
+        default: { $ref: '#/components/responses/Problem' }
+  /posts/{postId}/generations:
+    parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/UUID' }
+    post:
+      tags: [Generations]
+      operationId: generatePost
+      summary: Generate or regenerate post content and design
+      description: |
+        Starts an asynchronous workflow. scope can target the full post or a specific
+        part; the server validates which scopes are supported for the post state.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GeneratePostRequest' }
+      responses:
+        '202':
+          description: Generation queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerationAccepted' }
+        default: { $ref: '#/components/responses/Problem' }
+  /generations/{generationId}:
+    parameters:
+      - name: generationId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/UUID' }
+    get:
+      tags: [Generations]
+      operationId: getGeneration
+      summary: Get generation status and stage progress
+      responses:
+        '200':
+          description: Generation status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Generation' }
+        default: { $ref: '#/components/responses/Problem' }
+  /generations/{generationId}/cancel:
+    parameters:
+      - name: generationId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/UUID' }
+    post:
+      tags: [Generations]
+      operationId: cancelGeneration
+      summary: Request cancellation of a generation
+      responses:
+        '202':
+          description: Cancellation requested
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Generation' }
+        default: { $ref: '#/components/responses/Problem' }
+  /social-accounts:
+    get:
+      tags: [Social accounts]
+      operationId: listSocialAccounts
+      summary: List connected social accounts for a brand
+      parameters:
+        - name: brandId
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/UUID' }
+      responses:
+        '200':
+          description: Social accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SocialAccount' }
+        default: { $ref: '#/components/responses/Problem' }
+  /social-accounts/connect:
+    post:
+      tags: [Social accounts]
+      operationId: startSocialAccountConnection
+      summary: Start OAuth connection to a social platform
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SocialConnectRequest' }
+      responses:
+        '200':
+          description: OAuth authorization URL
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authorizationUrl, expiresAt]
+                properties:
+                  authorizationUrl: { type: string, format: uri }
+                  expiresAt: { type: string, format: date-time }
+        default: { $ref: '#/components/responses/Problem' }
+  /social-accounts/{socialAccountId}:
+    parameters:
+      - name: socialAccountId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/UUID' }
+    delete:
+      tags: [Social accounts]
+      operationId: disconnectSocialAccount
+      summary: Disconnect a social account
+      responses:
+        '204': { description: Social account disconnected }
+        default: { $ref: '#/components/responses/Problem' }
+  /posts/{postId}/publications:
+    parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/UUID' }
+    post:
+      tags: [Publications]
+      operationId: schedulePostPublication
+      summary: Schedule or immediately publish a post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SchedulePublicationRequest' }
+      responses:
+        '202':
+          description: Publication request accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Publication' }
+        default: { $ref: '#/components/responses/Problem' }
+  /publications:
+    get:
+      tags: [Publications]
+      operationId: listPublications
+      summary: List scheduled and completed publications
+      parameters:
+        - name: brandId
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/UUID' }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/PublicationStatus' }
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Publication page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicationPage' }
+        default: { $ref: '#/components/responses/Problem' }
+  /publications/{publicationId}:
+    parameters:
+      - name: publicationId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/UUID' }
+    get:
+      tags: [Publications]
+      operationId: getPublication
+      summary: Get publication status and remote permalink
+      responses:
+        '200':
+          description: Publication
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Publication' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Publications]
+      operationId: cancelScheduledPublication
+      summary: Cancel a scheduled publication
+      description: Only scheduled, not-yet-dispatched publications can be cancelled.
+      responses:
+        '204': { description: Scheduled publication cancelled }
+        default: { $ref: '#/components/responses/Problem' }
+  /analytics/overview:
+    get:
+      tags: [Analytics]
+      operationId: getAnalyticsOverview
+      summary: Get high-level performance metrics
+      parameters:
+        - name: brandId
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/UUID' }
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Analytics overview
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnalyticsOverview' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token issued by the configured identity provider.
+  parameters:
+    BrandId:
+      name: brandId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/UUID' }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: ETag of the design version being edited.
+      schema: { type: string }
+  responses:
+    Problem:
+      description: Error response following RFC 9457 Problem Details
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    UUID:
+      type: string
+      format: uuid
+    User:
+      type: object
+      required: [id, email, displayName, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        avatarUrl: { type: [string, 'null'], format: uri }
+        locale: { type: string, default: fr-FR }
+        timezone: { type: string, default: Indian/Antananarivo }
+        createdAt: { type: string, format: date-time }
+    UpdateUserRequest:
+      type: object
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 100 }
+        avatarUrl: { type: [string, 'null'], format: uri }
+        locale: { type: string }
+        timezone: { type: string }
+      minProperties: 1
+    Brand:
+      type: object
+      required: [id, name, createdAt, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        websiteUrl: { type: [string, 'null'], format: uri }
+        industry: { type: [string, 'null'] }
+        defaultLanguage: { type: string, default: fr }
+        role: { type: string, enum: [OWNER, ADMIN, EDITOR, VIEWER] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateBrandRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        description: { type: string, maxLength: 2000 }
+        websiteUrl: { type: string, format: uri }
+        industry: { type: string }
+        defaultLanguage: { type: string, default: fr }
+    UpdateBrandRequest:
+      type: object
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+        websiteUrl: { type: [string, 'null'], format: uri }
+        industry: { type: [string, 'null'] }
+        defaultLanguage: { type: string }
+      minProperties: 1
+    BrandPage:
+      allOf:
+        - { $ref: '#/components/schemas/CursorPage' }
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/Brand' }
+    BrandContext:
+      type: object
+      required: [brandId, audience, toneOfVoice, objectives, updatedAt]
+      properties:
+        brandId: { $ref: '#/components/schemas/UUID' }
+        businessSummary: { type: [string, 'null'] }
+        products: { type: array, items: { type: string } }
+        services: { type: array, items: { type: string } }
+        audience: { type: array, items: { type: string } }
+        toneOfVoice: { type: array, items: { type: string } }
+        keyMessages: { type: array, items: { type: string } }
+        avoidedTopics: { type: array, items: { type: string } }
+        competitors: { type: array, items: { type: string } }
+        objectives: { type: array, items: { type: string } }
+        sourceNotes: { type: [string, 'null'] }
+        updatedAt: { type: string, format: date-time }
+    BrandContextInput:
+      allOf:
+        - { $ref: '#/components/schemas/BrandContext' }
+      required: [audience, toneOfVoice, objectives]
+    BrandKit:
+      type: object
+      required: [brandId, colors, fonts, updatedAt]
+      properties:
+        brandId: { $ref: '#/components/schemas/UUID' }
+        logoAssetId: { $ref: '#/components/schemas/UUID' }
+        colors:
+          type: array
+          items:
+            type: object
+            required: [name, hex]
+            properties:
+              name: { type: string }
+              hex: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+              usage:
+                {
+                  type: string,
+                  enum: [PRIMARY, SECONDARY, ACCENT, BACKGROUND, TEXT],
+                }
+        fonts:
+          type: array
+          items:
+            type: object
+            required: [family, role]
+            properties:
+              family: { type: string }
+              role: { type: string, enum: [HEADING, BODY, DISPLAY] }
+              weight: { type: integer, minimum: 100, maximum: 900 }
+        visualGuidelines: { type: array, items: { type: string } }
+        updatedAt: { type: string, format: date-time }
+    BrandKitInput:
+      allOf:
+        - { $ref: '#/components/schemas/BrandKit' }
+      required: [colors, fonts]
+    AssetType:
+      type: string
+      enum: [IMAGE, VIDEO, LOGO, ILLUSTRATION, FONT, OTHER]
+    Asset:
+      type: object
+      required: [id, brandId, type, filename, mimeType, status, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        brandId: { $ref: '#/components/schemas/UUID' }
+        type: { $ref: '#/components/schemas/AssetType' }
+        filename: { type: string }
+        mimeType: { type: string }
+        sizeBytes: { type: integer, format: int64 }
+        url:
+          {
+            type: [string, 'null'],
+            format: uri,
+            description: Short-lived or CDN URL for reading the asset.,
+          }
+        thumbnailUrl:
+          {
+            type: [string, 'null'],
+            format: uri,
+            description: Generated preview image URL. Null until thumbnail processing has completed.,
+          }
+        width: { type: [integer, 'null'] }
+        height: { type: [integer, 'null'] }
+        status:
+          {
+            type: string,
+            enum: [UPLOADING, PROCESSING, READY, FAILED],
+            description: UPLOADING while the original file is being transferred,
+            PROCESSING while metadata and previews are generated,
+            READY when the asset is usable,
+            or FAILED if processing fails.,
+          }
+        tags: { type: array, items: { type: string } }
+        createdAt: { type: string, format: date-time }
+    AssetUploadRequest:
+      type: object
+      required: [filename, mimeType, sizeBytes, type]
+      properties:
+        filename: { type: string }
+        mimeType: { type: string }
+        sizeBytes: { type: integer, minimum: 1 }
+        type: { $ref: '#/components/schemas/AssetType' }
+    AssetUploadResponse:
+      type: object
+      required: [asset, uploadUrl, method, expiresAt]
+      properties:
+        asset: { $ref: '#/components/schemas/Asset' }
+        uploadUrl:
+          {
+            type: string,
+            format: uri,
+            description: Short-lived presigned URL scoped to this upload. The client sends the file directly to this URL; it does not receive storage credentials.,
+          }
+        method: { type: string, enum: [PUT] }
+        headers:
+          type: object
+          additionalProperties: { type: string }
+        expiresAt: { type: string, format: date-time }
+    AssetPage:
+      allOf:
+        - { $ref: '#/components/schemas/CursorPage' }
+        - type: object
+          properties:
+            data: { type: array, items: { $ref: '#/components/schemas/Asset' } }
+    CampaignStatus:
+      type: string
+      enum:
+        [
+          DRAFT,
+          PLANNING,
+          PLANNING_READY,
+          APPROVED,
+          IN_PROGRESS,
+          COMPLETED,
+          ARCHIVED,
+        ]
+    Campaign:
+      type: object
+      required: [id, brandId, name, status, createdAt, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        brandId: { $ref: '#/components/schemas/UUID' }
+        name: { type: string }
+        objective: { type: string }
+        brief: { type: string }
+        targetAudience: { type: array, items: { type: string } }
+        platforms:
+          { type: array, items: { $ref: '#/components/schemas/Platform' } }
+        startDate: { type: [string, 'null'], format: date }
+        endDate: { type: [string, 'null'], format: date }
+        postsTarget: { type: [integer, 'null'], minimum: 1 }
+        status: { $ref: '#/components/schemas/CampaignStatus' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateCampaignRequest:
+      type: object
+      required: [brandId, name, objective, platforms]
+      properties:
+        brandId: { $ref: '#/components/schemas/UUID' }
+        name: { type: string, minLength: 2, maxLength: 160 }
+        objective: { type: string }
+        brief: { type: string }
+        targetAudience: { type: array, items: { type: string } }
+        platforms:
+          {
+            type: array,
+            minItems: 1,
+            uniqueItems: true,
+            items: { $ref: '#/components/schemas/Platform' },
+          }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        postsTarget: { type: integer, minimum: 1, maximum: 100 }
+    UpdateCampaignRequest:
+      type: object
+      properties:
+        name: { type: string }
+        objective: { type: string }
+        brief: { type: string }
+        targetAudience: { type: array, items: { type: string } }
+        platforms:
+          { type: array, items: { $ref: '#/components/schemas/Platform' } }
+        startDate: { type: [string, 'null'], format: date }
+        endDate: { type: [string, 'null'], format: date }
+        postsTarget: { type: [integer, 'null'], minimum: 1 }
+      minProperties: 1
+    CampaignPage:
+      allOf:
+        - { $ref: '#/components/schemas/CursorPage' }
+        - type: object
+          properties:
+            data:
+              { type: array, items: { $ref: '#/components/schemas/Campaign' } }
+    GeneratePlanningRequest:
+      type: object
+      required: [postsTarget, platforms, startDate, endDate]
+      properties:
+        postsTarget: { type: integer, minimum: 1, maximum: 100 }
+        platforms:
+          {
+            type: array,
+            minItems: 1,
+            items: { $ref: '#/components/schemas/Platform' },
+          }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        frequency: { type: string, enum: [DAILY, WEEKDAYS, CUSTOM] }
+        themes: { type: array, items: { type: string } }
+        additionalInstructions: { type: string }
+    Planning:
+      type: object
+      required: [id, campaignId, status, items, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        campaignId: { $ref: '#/components/schemas/UUID' }
+        status: { type: string, enum: [DRAFT, GENERATING, READY, APPROVED] }
+        items:
+          { type: array, items: { $ref: '#/components/schemas/PlannedPost' } }
+        updatedAt: { type: string, format: date-time }
+    PlanningInput:
+      type: object
+      required: [items]
+      properties:
+        items:
+          {
+            type: array,
+            items: { $ref: '#/components/schemas/PlannedPostInput' },
+          }
+    PlannedPost:
+      allOf:
+        - { $ref: '#/components/schemas/PlannedPostInput' }
+        - type: object
+          required: [id]
+          properties:
+            id: { $ref: '#/components/schemas/UUID' }
+            postId: { $ref: '#/components/schemas/UUID' }
+    PlannedPostInput:
+      type: object
+      required: [topic, objective, platform, scheduledAt]
+      properties:
+        topic: { type: string }
+        angle: { type: string }
+        objective: { type: string }
+        contentType:
+          {
+            type: string,
+            enum:
+              [
+                EDUCATIONAL,
+                PROMOTIONAL,
+                ENTERTAINMENT,
+                COMMUNITY,
+                TESTIMONIAL,
+                ANNOUNCEMENT,
+              ],
+          }
+        platform: { $ref: '#/components/schemas/Platform' }
+        scheduledAt: { type: string, format: date-time }
+        notes: { type: string }
+    Platform:
+      type: string
+      enum: [INSTAGRAM, FACEBOOK, LINKEDIN, TIKTOK, X, PINTEREST]
+    PostType:
+      type: string
+      description: Nature of the post content. Video is intentionally not part of the current contract.
+      enum: [IMAGE, TEXT]
+    PostFormat:
+      type: string
+      description: Aspect-ratio orientation used for the post visual.
+      enum: [SQUARE, PORTRAIT, LANDSCAPE]
+    PostStatus:
+      type: string
+      enum:
+        [
+          DRAFT,
+          PLANNED,
+          GENERATING,
+          IN_REVIEW,
+          APPROVED,
+          SCHEDULED,
+          PUBLISHED,
+          FAILED,
+          ARCHIVED,
+        ]
+    Post:
+      type: object
+      required:
+        [id, brandId, platforms, postType, format, status, createdAt, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        brandId: { $ref: '#/components/schemas/UUID' }
+        campaignId: { type: [string, 'null'], format: uuid }
+        title: { type: [string, 'null'] }
+        platforms:
+          {
+            type: array,
+            minItems: 1,
+            uniqueItems: true,
+            items: { $ref: '#/components/schemas/Platform' },
+          }
+        postType: { $ref: '#/components/schemas/PostType' }
+        format: { $ref: '#/components/schemas/PostFormat' }
+        caption: { type: [string, 'null'] }
+        hashtags: { type: array, items: { type: string } }
+        callToAction: { type: [string, 'null'] }
+        scheduledAt: { type: [string, 'null'], format: date-time }
+        status: { $ref: '#/components/schemas/PostStatus' }
+        latestDesignId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreatePostRequest:
+      type: object
+      required: [brandId, platforms, postType, format, brief]
+      properties:
+        brandId: { $ref: '#/components/schemas/UUID' }
+        campaignId: { $ref: '#/components/schemas/UUID' }
+        platforms:
+          {
+            type: array,
+            minItems: 1,
+            uniqueItems: true,
+            items: { $ref: '#/components/schemas/Platform' },
+          }
+        postType: { $ref: '#/components/schemas/PostType' }
+        format: { $ref: '#/components/schemas/PostFormat' }
+        brief: { type: string, minLength: 5, maxLength: 5000 }
+        scheduledAt: { type: string, format: date-time }
+    UpdatePostRequest:
+      type: object
+      properties:
+        title: { type: [string, 'null'] }
+        caption: { type: [string, 'null'] }
+        hashtags: { type: array, items: { type: string } }
+        callToAction: { type: [string, 'null'] }
+        scheduledAt: { type: [string, 'null'], format: date-time }
+        status: { type: string, enum: [DRAFT, IN_REVIEW, APPROVED, ARCHIVED] }
+      minProperties: 1
+    PostPage:
+      allOf:
+        - { $ref: '#/components/schemas/CursorPage' }
+        - type: object
+          properties:
+            data: { type: array, items: { $ref: '#/components/schemas/Post' } }
+    LayerType:
+      type: string
+      enum: [BACKGROUND, IMAGE, ILLUSTRATION, TEXT, SHAPE, EFFECT, BRANDING]
+    DesignLayer:
+      type: object
+      required: [id, type, name, visible, locked, zIndex, properties]
+      properties:
+        id: { type: string }
+        type: { $ref: '#/components/schemas/LayerType' }
+        name: { type: string }
+        visible: { type: boolean }
+        locked: { type: boolean }
+        zIndex: { type: integer }
+        properties:
+          type: object
+          description: Layer-specific JSON properties validated according to type.
+          additionalProperties: true
+        assetId: { type: [string, 'null'], format: uuid }
+    DesignDocument:
+      type: object
+      required: [id, postId, width, height, layers, version, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        postId: { $ref: '#/components/schemas/UUID' }
+        width: { type: integer, minimum: 1 }
+        height: { type: integer, minimum: 1 }
+        background: { type: object, additionalProperties: true }
+        layers:
+          { type: array, items: { $ref: '#/components/schemas/DesignLayer' } }
+        version: { type: integer }
+        previewUrl: { type: [string, 'null'], format: uri }
+        exportUrl: { type: [string, 'null'], format: uri }
+        updatedAt: { type: string, format: date-time }
+    DesignDocumentInput:
+      type: object
+      required: [width, height, layers]
+      properties:
+        width: { type: integer, minimum: 1, maximum: 4320 }
+        height: { type: integer, minimum: 1, maximum: 4320 }
+        background: { type: object, additionalProperties: true }
+        layers:
+          { type: array, items: { $ref: '#/components/schemas/DesignLayer' } }
+    RenderPreviewRequest:
+      type: object
+      properties:
+        quality: { type: string, enum: [LOW, STANDARD], default: LOW }
+        designVersion: { type: integer }
+    GenerateScope:
+      type: string
+      description: Defines which part of a post the generation workflow creates or updates.
+      enum:
+        [
+          FULL_CONTENT,
+          COPY,
+          DESIGN,
+          IMAGE,
+          ILLUSTRATIONS,
+          TYPOGRAPHY,
+          EFFECTS,
+          LAYOUT,
+          QUALITY_REPAIR,
+        ]
+    GeneratePostRequest:
+      type: object
+      required: [scope]
+      properties:
+        scope: { $ref: '#/components/schemas/GenerateScope' }
+        instructions: { type: string, maxLength: 4000 }
+        targetLayerId: { type: string }
+        preserveApprovedLayers: { type: boolean, default: true }
+        candidateCount: { type: integer, minimum: 1, maximum: 4, default: 2 }
+        referenceAssetIds:
+          type: array
+          items: { $ref: '#/components/schemas/UUID' }
+    GenerationStatus:
+      type: string
+      enum:
+        [
+          QUEUED,
+          PROCESSING,
+          COMPLETED,
+          FAILED,
+          CANCELLATION_REQUESTED,
+          CANCELLED,
+        ]
+    GenerationStage:
+      type: object
+      required: [name, status]
+      properties:
+        name:
+          {
+            type: string,
+            enum:
+              [
+                BRIEF_ANALYSIS,
+                COPYWRITING,
+                IMAGE_GENERATION,
+                ILLUSTRATION,
+                ART_DIRECTION,
+                COMPOSITION,
+                RENDERING,
+                QUALITY_CHECK,
+                FINALIZATION,
+              ],
+          }
+        status:
+          {
+            type: string,
+            enum: [PENDING, PROCESSING, COMPLETED, FAILED, SKIPPED],
+          }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        message: { type: [string, 'null'] }
+    GenerationAccepted:
+      type: object
+      required: [generationId, status, statusUrl]
+      properties:
+        generationId: { $ref: '#/components/schemas/UUID' }
+        status: { $ref: '#/components/schemas/GenerationStatus' }
+        statusUrl: { type: string, format: uri-reference }
+    Generation:
+      type: object
+      required: [id, status, progress, stages, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        postId: { type: [string, 'null'], format: uuid }
+        status: { $ref: '#/components/schemas/GenerationStatus' }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        currentStage: { type: [string, 'null'] }
+        stages:
+          {
+            type: array,
+            items: { $ref: '#/components/schemas/GenerationStage' },
+          }
+        resultPost: { type: [object, 'null'], additionalProperties: true }
+        error:
+          {
+            oneOf:
+              [
+                { $ref: '#/components/schemas/GenerationError' },
+                { type: 'null' },
+              ],
+          }
+        createdAt: { type: string, format: date-time }
+        startedAt: { type: [string, 'null'], format: date-time }
+        completedAt: { type: [string, 'null'], format: date-time }
+    GenerationError:
+      type: object
+      required: [code, message, retryable]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        retryable: { type: boolean }
+    SocialAccount:
+      type: object
+      required: [id, brandId, platform, displayName, status]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        brandId: { $ref: '#/components/schemas/UUID' }
+        platform: { $ref: '#/components/schemas/Platform' }
+        displayName: { type: string }
+        accountHandle: { type: [string, 'null'] }
+        avatarUrl: { type: [string, 'null'], format: uri }
+        status:
+          {
+            type: string,
+            enum: [CONNECTED, EXPIRED, REAUTH_REQUIRED, DISCONNECTED],
+          }
+        permissions: { type: array, items: { type: string } }
+    SocialConnectRequest:
+      type: object
+      required: [brandId, platform]
+      properties:
+        brandId: { $ref: '#/components/schemas/UUID' }
+        platform: { $ref: '#/components/schemas/Platform' }
+        redirectUri: { type: string, format: uri }
+    PublicationStatus:
+      type: string
+      enum: [SCHEDULED, QUEUED, PUBLISHING, PUBLISHED, FAILED, CANCELLED]
+    Publication:
+      type: object
+      required: [id, postId, socialAccountId, status, scheduledAt, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/UUID' }
+        postId: { $ref: '#/components/schemas/UUID' }
+        socialAccountId: { $ref: '#/components/schemas/UUID' }
+        platform: { $ref: '#/components/schemas/Platform' }
+        status: { $ref: '#/components/schemas/PublicationStatus' }
+        scheduledAt: { type: string, format: date-time }
+        publishedAt: { type: [string, 'null'], format: date-time }
+        permalink: { type: [string, 'null'], format: uri }
+        error: { $ref: '#/components/schemas/GenerationError' }
+        createdAt: { type: string, format: date-time }
+    SchedulePublicationRequest:
+      type: object
+      required: [socialAccountIds, scheduledAt]
+      properties:
+        socialAccountIds:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/UUID' }
+        scheduledAt:
+          type: string
+          format: date-time
+          description: Set to the current time for immediate publication.
+        captionOverride: { type: string }
+    PublicationPage:
+      allOf:
+        - { $ref: '#/components/schemas/CursorPage' }
+        - type: object
+          properties:
+            data:
+              {
+                type: array,
+                items: { $ref: '#/components/schemas/Publication' },
+              }
+    AnalyticsOverview:
+      type: object
+      required: [period, totals, byPlatform]
+      properties:
+        period:
+          type: object
+          required: [from, to]
+          properties:
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+        totals:
+          type: object
+          properties:
+            publishedPosts: { type: integer }
+            impressions: { type: integer, format: int64 }
+            reach: { type: integer, format: int64 }
+            engagements: { type: integer, format: int64 }
+            engagementRate: { type: number, minimum: 0 }
+        byPlatform:
+          type: array
+          items:
+            type: object
+            required: [platform]
+            properties:
+              platform: { $ref: '#/components/schemas/Platform' }
+              impressions: { type: integer, format: int64 }
+              reach: { type: integer, format: int64 }
+              engagements: { type: integer, format: int64 }
+    CursorPage:
+      type: object
+      required: [data, page]
+      properties:
+        data: { type: array, items: {} }
+        page:
+          type: object
+          required: [hasMore]
+          properties:
+            nextCursor: { type: [string, 'null'] }
+            hasMore: { type: boolean }
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details
+      required: [title, status]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }
+        code: { type: string }
+        traceId: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              message: { type: string }

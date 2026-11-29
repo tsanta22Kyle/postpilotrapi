@@ -8,6 +8,7 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 - Established a project-wide changelog policy and required release-note checks for backend changes and API/client changes.
 - Added an OpenAPI placeholder and generated TypeScript client workspace for GitHub Packages.
+- Documented the v1 API endpoints and regenerated the TypeScript client to match the contract.
 - Excluded compiled client build output from version control while retaining generated TypeScript sources.
 - Added production Docker image build and repository setup documentation for CI, client consumption, releases, and GHCR.
 
