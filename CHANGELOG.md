@@ -24,3 +24,4 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 - Added Conventional Commit based private client releases on merged `preproduction`/`production` pull requests, plus GHCR backend image publishing. The preproduction npm dist-tag works before the production branch exists; production promotes versions to `latest`.
 - Added deterministic Prettier formatting to generated SDK output and a CI check that generated sources match `API.yml`.
 - Fixed release-policy tests to use the semantic-release analyzer's public API and configured parser support for breaking `!` headers.
+- Fixed the PR policy workflow dependency setup and addressed DeepSource findings in release-policy tests.
