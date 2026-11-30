@@ -6,6 +6,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Added
 
+- Updated the publication API contract for all-or-nothing multi-account scheduling, per-account results, and separate retries; regenerated the TypeScript client.
+- Added a frontend handoff guide for the post creation, asynchronous generation, scheduling, and social publication lifecycle.
 - Established a project-wide changelog policy and required release-note checks for backend changes and API/client changes.
 - Added an OpenAPI placeholder and generated TypeScript client workspace for GitHub Packages.
 - Documented the v1 API endpoints and regenerated the TypeScript client to match the contract.

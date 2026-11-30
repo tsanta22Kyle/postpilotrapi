@@ -111,6 +111,9 @@ import type {
   RequestAssetUploadData,
   RequestAssetUploadErrors,
   RequestAssetUploadResponses,
+  RetryPublicationData,
+  RetryPublicationErrors,
+  RetryPublicationResponses,
   SaveCampaignPlanningData,
   SaveCampaignPlanningErrors,
   SaveCampaignPlanningResponses,
@@ -819,6 +822,8 @@ export const generatePost = <ThrowOnError extends boolean = false>(
 
 /**
  * Get generation status and stage progress
+ *
+ * Clients may poll this resource while generation is active. The v1 API does not provide a server-sent events endpoint.
  */
 export const getGeneration = <ThrowOnError extends boolean = false>(
   options: Options<GetGenerationData, ThrowOnError>,
@@ -921,6 +926,20 @@ export const disconnectSocialAccount = <ThrowOnError extends boolean = false>(
 
 /**
  * Schedule or immediately publish a post
+ *
+ * Creates one independent publication for each selected social account. In v1,
+ * every destination uses the same approved post content and media; per-platform
+ * content variants are not supported.
+ *
+ * The post must be generated and approved by the user. Every selected account
+ * must belong to the post's brand and be connected. Validation is all-or-nothing:
+ * if any selected account is invalid or disconnected, the API returns 409 and
+ * creates no publication records or jobs. The Problem Details response identifies
+ * each invalid account in its errors array, using `field` in the form
+ * `socialAccountIds[<account-id>]` and a message describing the problem. Clients
+ * should retain the submitted form values so the user can reconnect the account
+ * and resubmit without filling in the form again.
+ *
  */
 export const schedulePostPublication = <ThrowOnError extends boolean = false>(
   options: Options<SchedulePostPublicationData, ThrowOnError>,
@@ -989,6 +1008,8 @@ export const cancelScheduledPublication = <
 
 /**
  * Get publication status and remote permalink
+ *
+ * Each publication represents one social account and has an independent status. Clients may poll while status is QUEUED or PUBLISHING; the v1 API does not provide a server-sent events endpoint.
  */
 export const getPublication = <ThrowOnError extends boolean = false>(
   options: Options<GetPublicationData, ThrowOnError>,
@@ -1000,6 +1021,33 @@ export const getPublication = <ThrowOnError extends boolean = false>(
   >({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/publications/{publicationId}',
+    ...options,
+  });
+
+/**
+ * Create a separate retry for a failed publication
+ *
+ * Creates a new publication for the same post and social account and leaves the
+ * failed publication unchanged. The new attempt is submitted for immediate
+ * publication and is linked to the failed publication through
+ * retryOfPublicationId. The post must still be approved and the social account
+ * must be connected. Only FAILED publications can be retried.
+ *
+ */
+export const retryPublication = <ThrowOnError extends boolean = false>(
+  options: Options<RetryPublicationData, ThrowOnError>,
+): RequestResult<
+  RetryPublicationResponses,
+  RetryPublicationErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    RetryPublicationResponses,
+    RetryPublicationErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/publications/{publicationId}/retry',
     ...options,
   });
 

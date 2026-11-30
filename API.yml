@@ -613,6 +613,7 @@ paths:
       tags: [Generations]
       operationId: getGeneration
       summary: Get generation status and stage progress
+      description: Clients may poll this resource while generation is active. The v1 API does not provide a server-sent events endpoint.
       responses:
         '200':
           description: Generation status
@@ -701,6 +702,19 @@ paths:
       tags: [Publications]
       operationId: schedulePostPublication
       summary: Schedule or immediately publish a post
+      description: |
+        Creates one independent publication for each selected social account. In v1,
+        every destination uses the same approved post content and media; per-platform
+        content variants are not supported.
+
+        The post must be generated and approved by the user. Every selected account
+        must belong to the post's brand and be connected. Validation is all-or-nothing:
+        if any selected account is invalid or disconnected, the API returns 409 and
+        creates no publication records or jobs. The Problem Details response identifies
+        each invalid account in its errors array, using `field` in the form
+        `socialAccountIds[<account-id>]` and a message describing the problem. Clients
+        should retain the submitted form values so the user can reconnect the account
+        and resubmit without filling in the form again.
       requestBody:
         required: true
         content:
@@ -708,10 +722,18 @@ paths:
             schema: { $ref: '#/components/schemas/SchedulePublicationRequest' }
       responses:
         '202':
-          description: Publication request accepted
+          description: One publication accepted per selected social account
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Publication' }
+              schema:
+                type: array
+                minItems: 1
+                items: { $ref: '#/components/schemas/Publication' }
+        '409':
+          description: The post is not approved or one or more selected accounts cannot publish. No publications are created.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         default: { $ref: '#/components/responses/Problem' }
   /publications:
     get:
@@ -751,6 +773,7 @@ paths:
       tags: [Publications]
       operationId: getPublication
       summary: Get publication status and remote permalink
+      description: Each publication represents one social account and has an independent status. Clients may poll while status is QUEUED or PUBLISHING; the v1 API does not provide a server-sent events endpoint.
       responses:
         '200':
           description: Publication
@@ -765,6 +788,34 @@ paths:
       description: Only scheduled, not-yet-dispatched publications can be cancelled.
       responses:
         '204': { description: Scheduled publication cancelled }
+        default: { $ref: '#/components/responses/Problem' }
+  /publications/{publicationId}/retry:
+    parameters:
+      - name: publicationId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/UUID' }
+    post:
+      tags: [Publications]
+      operationId: retryPublication
+      summary: Create a separate retry for a failed publication
+      description: |
+        Creates a new publication for the same post and social account and leaves the
+        failed publication unchanged. The new attempt is submitted for immediate
+        publication and is linked to the failed publication through
+        retryOfPublicationId. The post must still be approved and the social account
+        must be connected. Only FAILED publications can be retried.
+      responses:
+        '202':
+          description: New publication attempt accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Publication' }
+        '409':
+          description: The publication is not failed, the post is not approved, or its social account is not connected.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         default: { $ref: '#/components/responses/Problem' }
   /analytics/overview:
     get:
@@ -1156,6 +1207,7 @@ components:
       enum: [SQUARE, PORTRAIT, LANDSCAPE]
     PostStatus:
       type: string
+      description: Post-level content workflow status. Use each Publication resource to determine the outcome for an individual social account; this status does not report per-account results.
       enum:
         [
           DRAFT,
@@ -1404,6 +1456,7 @@ components:
         redirectUri: { type: string, format: uri }
     PublicationStatus:
       type: string
+      description: Independent status of publishing this post to one social account.
       enum: [SCHEDULED, QUEUED, PUBLISHING, PUBLISHED, FAILED, CANCELLED]
     Publication:
       type: object
@@ -1418,6 +1471,13 @@ components:
         publishedAt: { type: [string, 'null'], format: date-time }
         permalink: { type: [string, 'null'], format: uri }
         error: { $ref: '#/components/schemas/GenerationError' }
+        retryOfPublicationId:
+          {
+            type: [string, 'null'],
+            format: uuid,
+            description: ID of the failed publication this attempt retries,
+            or null for an original attempt.,
+          }
         createdAt: { type: string, format: date-time }
     SchedulePublicationRequest:
       type: object
@@ -1426,12 +1486,17 @@ components:
         socialAccountIds:
           type: array
           minItems: 1
+          uniqueItems: true
           items: { $ref: '#/components/schemas/UUID' }
         scheduledAt:
           type: string
           format: date-time
           description: Set to the current time for immediate publication.
-        captionOverride: { type: string }
+        captionOverride:
+          {
+            type: string,
+            description: Shared caption override used for every selected account in v1.,
+          }
     PublicationPage:
       allOf:
         - { $ref: '#/components/schemas/CursorPage' }
