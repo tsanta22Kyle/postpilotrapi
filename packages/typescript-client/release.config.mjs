@@ -10,6 +10,14 @@ export const clientReleaseRules = [
   { scope: '!{api,client}', release: false },
 ];
 
+export const clientCommitAnalyzerConfig = {
+  releaseRules: clientReleaseRules,
+  parserOpts: {
+    breakingHeaderPattern:
+      /^([a-z][a-z0-9-]*)(?:\(([a-z0-9][a-z0-9-]*)\))?!: (.*)$/,
+  },
+};
+
 export default {
   // A release branch permits preproduction publication before production
   // exists. Production later promotes versions to npm's default channel.
@@ -19,7 +27,7 @@ export default {
   ],
   tagFormat: 'typescript-client-v${version}',
   plugins: [
-    ['@semantic-release/commit-analyzer', { releaseRules: clientReleaseRules }],
+    ['@semantic-release/commit-analyzer', clientCommitAnalyzerConfig],
     '@semantic-release/release-notes-generator',
     ['@semantic-release/npm', { npmPublish: true }],
     ['@semantic-release/github', { successComment: false, failComment: false }],

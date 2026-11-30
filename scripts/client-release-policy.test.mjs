@@ -1,29 +1,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import analyzeCommit from '../node_modules/@semantic-release/commit-analyzer/lib/analyze-commit.js';
-import { clientReleaseRules } from '../packages/typescript-client/release.config.mjs';
+import { analyzeCommits } from '@semantic-release/commit-analyzer';
+import { clientCommitAnalyzerConfig } from '../packages/typescript-client/release.config.mjs';
 
-function releaseFor({ type, scope, breaking = false }) {
-  return analyzeCommit(clientReleaseRules, {
-    type,
-    scope,
-    notes: breaking ? [{ title: 'BREAKING CHANGE', text: 'Change' }] : [],
+async function releaseFor({ type, scope, breaking = false }) {
+  const message = `${type}(${scope})${breaking ? '!' : ''}: test release rule${
+    breaking ? '\n\nBreaking change.' : ''
+  }`;
+  return analyzeCommits(clientCommitAnalyzerConfig, {
+    cwd: process.cwd(),
+    commits: [{ message }],
+    logger: { log() {} },
   });
 }
 
-test('API and client scopes map Conventional Commits to SemVer releases', () => {
-  assert.equal(releaseFor({ type: 'feat', scope: 'api' }), 'minor');
-  assert.equal(releaseFor({ type: 'feat', scope: 'client' }), 'minor');
-  assert.equal(releaseFor({ type: 'fix', scope: 'api' }), 'patch');
-  assert.equal(releaseFor({ type: 'perf', scope: 'client' }), 'patch');
+test('API and client scopes map Conventional Commits to SemVer releases', async () => {
+  assert.equal(await releaseFor({ type: 'feat', scope: 'api' }), 'minor');
+  assert.equal(await releaseFor({ type: 'feat', scope: 'client' }), 'minor');
+  assert.equal(await releaseFor({ type: 'fix', scope: 'api' }), 'patch');
+  assert.equal(await releaseFor({ type: 'perf', scope: 'client' }), 'patch');
   assert.equal(
-    releaseFor({ type: 'fix', scope: 'api', breaking: true }),
+    await releaseFor({ type: 'fix', scope: 'api', breaking: true }),
     'major',
   );
 });
 
-test('backend scopes never trigger a client release', () => {
-  assert.equal(releaseFor({ type: 'feat', scope: 'backend' }), false);
-  assert.equal(releaseFor({ type: 'fix', scope: 'ci' }), false);
-  assert.equal(releaseFor({ type: 'docs', scope: 'api' }), undefined);
+test('backend scopes never trigger a client release', async () => {
+  assert.equal(await releaseFor({ type: 'feat', scope: 'backend' }), null);
+  assert.equal(await releaseFor({ type: 'fix', scope: 'ci' }), null);
+  assert.equal(await releaseFor({ type: 'docs', scope: 'api' }), null);
 });
