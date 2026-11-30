@@ -254,6 +254,9 @@ export type PostType = 'IMAGE' | 'TEXT';
  */
 export type PostFormat = 'SQUARE' | 'PORTRAIT' | 'LANDSCAPE';
 
+/**
+ * Post-level content workflow status. Use each Publication resource to determine the outcome for an individual social account; this status does not report per-account results.
+ */
 export type PostStatus =
   | 'DRAFT'
   | 'PLANNED'
@@ -452,6 +455,9 @@ export type SocialConnectRequest = {
   redirectUri?: string;
 };
 
+/**
+ * Independent status of publishing this post to one social account.
+ */
 export type PublicationStatus =
   'SCHEDULED' | 'QUEUED' | 'PUBLISHING' | 'PUBLISHED' | 'FAILED' | 'CANCELLED';
 
@@ -465,6 +471,10 @@ export type Publication = {
   publishedAt?: string | null;
   permalink?: string | null;
   error?: GenerationError;
+  /**
+   * ID of the failed publication this attempt retries
+   */
+  retryOfPublicationId?: string | null;
   createdAt: string;
 };
 
@@ -474,6 +484,9 @@ export type SchedulePublicationRequest = {
    * Set to the current time for immediate publication.
    */
   scheduledAt: string;
+  /**
+   * Shared caption override used for every selected account in v1.
+   */
   captionOverride?: string;
 };
 
@@ -1676,6 +1689,10 @@ export type SchedulePostPublicationData = {
 
 export type SchedulePostPublicationErrors = {
   /**
+   * The post is not approved or one or more selected accounts cannot publish. No publications are created.
+   */
+  409: Problem;
+  /**
    * Error response following RFC 9457 Problem Details
    */
   default: Problem;
@@ -1686,9 +1703,9 @@ export type SchedulePostPublicationError =
 
 export type SchedulePostPublicationResponses = {
   /**
-   * Publication request accepted
+   * One publication accepted per selected social account
    */
-  202: Publication;
+  202: Array<Publication>;
 };
 
 export type SchedulePostPublicationResponse =
@@ -1785,6 +1802,39 @@ export type GetPublicationResponses = {
 
 export type GetPublicationResponse =
   GetPublicationResponses[keyof GetPublicationResponses];
+
+export type RetryPublicationData = {
+  body?: never;
+  path: {
+    publicationId: Uuid;
+  };
+  query?: never;
+  url: '/publications/{publicationId}/retry';
+};
+
+export type RetryPublicationErrors = {
+  /**
+   * The publication is not failed, the post is not approved, or its social account is not connected.
+   */
+  409: Problem;
+  /**
+   * Error response following RFC 9457 Problem Details
+   */
+  default: Problem;
+};
+
+export type RetryPublicationError =
+  RetryPublicationErrors[keyof RetryPublicationErrors];
+
+export type RetryPublicationResponses = {
+  /**
+   * New publication attempt accepted
+   */
+  202: Publication;
+};
+
+export type RetryPublicationResponse =
+  RetryPublicationResponses[keyof RetryPublicationResponses];
 
 export type GetAnalyticsOverviewData = {
   body?: never;
