@@ -25,3 +25,4 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 - Added deterministic Prettier formatting to generated SDK output and a CI check that generated sources match `API.yml`.
 - Fixed release-policy tests to use the semantic-release analyzer's public API and configured parser support for breaking `!` headers.
 - Fixed the PR policy workflow dependency setup and addressed DeepSource findings in release-policy tests.
+- Fixed the merged-container validation checkout to fetch the merge commit's parent for changelog and title checks.
