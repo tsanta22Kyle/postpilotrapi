@@ -3,14 +3,19 @@ import test from 'node:test';
 import { analyzeCommits } from '@semantic-release/commit-analyzer';
 import { clientCommitAnalyzerConfig } from '../packages/typescript-client/release.config.mjs';
 
-async function releaseFor({ type, scope, breaking = false }) {
+function releaseFor({ type, scope, breaking = false }) {
   const message = `${type}(${scope})${breaking ? '!' : ''}: test release rule${
     breaking ? '\n\nBreaking change.' : ''
   }`;
+  const logs = [];
   return analyzeCommits(clientCommitAnalyzerConfig, {
     cwd: process.cwd(),
     commits: [{ message }],
-    logger: { log() {} },
+    logger: {
+      log(...args) {
+        logs.push(args);
+      },
+    },
   });
 }
 

@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: npm
+      - run: npm ci
       - name: Check changelog and Conventional Commit title
         run: node scripts/pr-policy.mjs
       - name: Test pull request policy checker
