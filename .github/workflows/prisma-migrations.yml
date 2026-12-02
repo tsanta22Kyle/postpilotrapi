@@ -1,0 +1,99 @@
+name: Prisma migrations
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  migrations:
+    name: PostgreSQL migration checks
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postpilotr_fresh
+      PGPASSWORD: postgres
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check generated contract artifacts
+        run: |
+          npm run contract:emit
+          npx prettier --write src/prisma/contract.json src/prisma/contract.d.ts
+          git diff --exit-code -- src/prisma/contract.json src/prisma/contract.d.ts
+      - name: Check migration coverage and graph
+        id: graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git cat-file -e "$BASE_SHA:src/prisma/contract.prisma" 2>/dev/null && \
+             ! git diff --quiet "$BASE_SHA" HEAD -- src/prisma/contract.prisma; then
+            if ! git diff --name-only --diff-filter=A "$BASE_SHA" HEAD -- migrations/app | grep -q '/migration.json$'; then
+              echo '::error::The Prisma contract changed without a new application migration package.'
+              exit 1
+            fi
+          fi
+          if find migrations/app -name migration.json -type f -print -quit 2>/dev/null | grep -q .; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+            npx prisma migration check
+          else
+            if git ls-tree -r --name-only "$BASE_SHA" -- migrations/app | grep -q '/migration.json$'; then
+              echo '::error::Existing migration packages are missing from this branch.'
+              exit 1
+            fi
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            echo '::warning::No application migration exists yet; database migration checks have not run.'
+          fi
+      - name: Apply migrations to an empty database
+        if: steps.graph.outputs.present == 'true'
+        run: |
+          createdb -h localhost -U postgres postpilotr_fresh
+          npx prisma db migrate
+          npx prisma db verify --strict
+      - name: Test upgrade from the target branch
+        if: steps.graph.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/postpilotr-migration-base"
+          git worktree add --detach "$baseline" "$BASE_SHA"
+          if ! find "$baseline/migrations/app" -name migration.json -type f -print -quit 2>/dev/null | grep -q .; then
+            echo '::warning::The target branch has no baseline migrations; upgrade testing starts with the next migration.'
+            exit 0
+          fi
+          createdb -h localhost -U postgres postpilotr_upgrade
+          export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postpilotr_upgrade
+          (
+            cd "$baseline"
+            npm ci
+            npm run contract:emit
+            npx prisma migration check
+            npx prisma db migrate
+            npx prisma db verify --strict
+          )
+          npx prisma db migrate --show
+          npx prisma db migrate
+          npx prisma db verify --strict
+          echo '::notice::Upgrade verified from the target branch schema; feature-specific data preservation fixtures are still required.'

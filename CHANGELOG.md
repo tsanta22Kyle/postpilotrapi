@@ -23,6 +23,7 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Infrastructure
 
+- Added PostgreSQL CI checks for Prisma migration integrity, fresh installs, and upgrades from the target branch.
 - Split unit, integration, and e2e test commands and added an application-module integration check.
 - Added pull request policy checks, independent GitHub Actions test and quality jobs, Prettier pre-commit formatting, and DeepSource configuration.
 - Required scopes on Conventional Commit pull request titles and tested client release rules so backend-only scopes never trigger a client release.
