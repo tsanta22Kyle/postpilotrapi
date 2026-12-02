@@ -1,8 +1,34 @@
 # PostPilotR API
 
-NestJS 12 backend for PostPilotR. `API.yml` is currently a placeholder with no
-operations; add and review real API operations there before distributing a
-typed client for them.
+NestJS 12 backend for PostPilotR. `API.yml` defines the intended API contract;
+its operations are not necessarily implemented in the backend yet.
+
+## Database foundation
+
+Copy `.env.example` to `.env` and set `DATABASE_URL` to a PostgreSQL connection
+for the intended environment. The application validates its configuration at
+startup and closes the shared Prisma 8 client during shutdown. Keep credentials
+outside version control. For Supabase, use a connection compatible with the
+deployment's pooling and networking configuration.
+
+The contract lives in `src/prisma/contract.prisma` and the Prisma CLI config in
+`prisma.config.ts`. The current example contract must be reviewed before it is
+used as the application's initial data model. For a new database, emit and
+review a migration before applying it:
+
+```bash
+npx prisma contract emit
+npx prisma migration plan --name init
+npx prisma db migrate
+```
+
+Run the final command only against the intended database after reviewing the
+generated migration. Commit migration packages in `migrations/app` and their
+snapshots in `migrations/snapshots`. Apply migrations as a deployment step,
+not automatically when application instances start. For subsequent plans,
+check the origin and `db` ref: planning does not automatically use the most
+recent migration on disk. An existing database needs a separately reviewed
+adoption process; never assume its schema is empty.
 
 ## Development
 
