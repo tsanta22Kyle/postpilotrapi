@@ -24,6 +24,7 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Infrastructure
 
+- Removed an unnecessary non-null assertion from the Prisma CLI configuration.
 - Removed agent skill directories from version control and ignored local agent configuration.
 - Added PostgreSQL CI checks for Prisma migration integrity, fresh installs, and upgrades from the target branch.
 - Split unit, integration, and e2e test commands and added an application-module integration check.
