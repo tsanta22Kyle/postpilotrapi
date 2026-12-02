@@ -17,4 +17,4 @@ import { ProblemFilter } from './problem.filter.js';
   ],
   exports: [DatabaseService],
 })
-export class CoreModule {}
+export class CoreModule {} // skipcq: JS-0327
