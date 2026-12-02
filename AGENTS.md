@@ -2,6 +2,12 @@
 
 ## NestJS
 
+### Feature organization
+
+- Organize application code by capability, with one feature module per top-level folder under `src/` (for example, `src/brands/`). Keep each module, controller, service, DTOs, useful repositories, and focused tests together.
+- Keep `AppModule` as the composition root. Reserve `src/core/` for application-wide foundation wiring; do not create layer-first `controllers/`, `services/`, or `repositories/` directories shared across features.
+- Do not create `entities/` directories. Keep the Prisma 8 contract in `src/prisma/contract.prisma` and the CLI configuration in `prisma.config.ts`. Prisma owns persistence models; versioned migration packages belong under `/migrations/app`, with their contract snapshots under `/migrations/snapshots`. Map persistence records to API response types.
+
 This app's version of NestJS is likely newer than what you know. https://docs.nestjs.com/llms.txt indexes its documentation, with a markdown page per chapter.
 
 The official NestJS agent skills are installed with `npx @nestjs/skills add --agent all`, which also updates them: the mistakes agents make in Nest apps, with recipes checked on the released packages. An agent loads a skill when a task matches it.
