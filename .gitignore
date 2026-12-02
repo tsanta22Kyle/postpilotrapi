@@ -25,6 +25,8 @@ lerna-debug.log*
 
 # IDEs and editors
 /.idea
+/.agents/
+/.claude/
 .project
 .classpath
 .c9/
