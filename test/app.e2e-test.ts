@@ -23,6 +23,20 @@ describe('AppController (e2e)', () => {
       .expect('Hello World!');
   });
 
+  it('returns RFC 9457 problems for missing routes', () => {
+    return request(app.getHttpServer())
+      .get('/missing')
+      .expect('Content-Type', /application\/problem\+json/)
+      .expect(404)
+      .expect((response) => {
+        expect(response.body).toMatchObject({
+          type: 'about:blank',
+          title: 'Not Found',
+          status: 404,
+        });
+      });
+  });
+
   afterEach(async () => {
     await app.close();
   });
