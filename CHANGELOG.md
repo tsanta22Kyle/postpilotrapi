@@ -24,6 +24,7 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Infrastructure
 
+- Suppressed the empty-class false positive for the NestJS core module.
 - Excluded generated migration packages from DeepSource analysis.
 - Removed an unnecessary non-null assertion from the Prisma CLI configuration.
 - Removed agent skill directories from version control and ignored local agent configuration.
