@@ -6,6 +6,7 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Added
 
+- Added a temporary migration probe table and initial Prisma migration to exercise database checks.
 - Added validated application configuration, a shared Prisma runtime with graceful shutdown, and RFC 9457 HTTP errors.
 - Established feature-first NestJS organization, added the core module scaffold, and reserved the Prisma 8 contract and `migrations/app` paths without feature-level entity folders.
 - Updated the publication API contract for all-or-nothing multi-account scheduling, per-account results, and separate retries; regenerated the TypeScript client.

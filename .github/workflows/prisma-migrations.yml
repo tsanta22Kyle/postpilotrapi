@@ -72,6 +72,8 @@ jobs:
           createdb -h localhost -U postgres postpilotr_fresh
           npx prisma db migrate
           npx prisma db verify --strict
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO \"MigrationProbe\" (note) VALUES ('ci-probe');"
+          test "$(psql "$DATABASE_URL" -At -v ON_ERROR_STOP=1 -c "SELECT note FROM \"MigrationProbe\" WHERE note = 'ci-probe';")" = 'ci-probe'
       - name: Test upgrade from the target branch
         if: steps.graph.outputs.present == 'true'
         shell: bash
@@ -93,7 +95,16 @@ jobs:
             npx prisma db migrate
             npx prisma db verify --strict
           )
+          if psql "$DATABASE_URL" -At -c "SELECT to_regclass('public.\"MigrationProbe\"') IS NOT NULL" | grep -qx t; then
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO \"MigrationProbe\" (note) VALUES ('upgrade-probe');"
+            probe_seeded=true
+          else
+            probe_seeded=false
+          fi
           npx prisma db migrate --show
           npx prisma db migrate
           npx prisma db verify --strict
+          if [ "$probe_seeded" = true ]; then
+            test "$(psql "$DATABASE_URL" -At -v ON_ERROR_STOP=1 -c "SELECT note FROM \"MigrationProbe\" WHERE note = 'upgrade-probe';")" = 'upgrade-probe'
+          fi
           echo '::notice::Upgrade verified from the target branch schema; feature-specific data preservation fixtures are still required.'

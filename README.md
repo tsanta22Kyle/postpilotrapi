@@ -12,9 +12,10 @@ outside version control. For Supabase, use a connection compatible with the
 deployment's pooling and networking configuration.
 
 The contract lives in `src/prisma/contract.prisma` and the Prisma CLI config in
-`prisma.config.ts`. The current example contract must be reviewed before it is
-used as the application's initial data model. For a new database, emit and
-review a migration before applying it:
+`prisma.config.ts`. The initial migration creates a temporary `MigrationProbe`
+table to exercise the migration pipeline; Prisma tracks migration history in its
+own metadata. The business data model will be introduced incrementally. For a
+new database, emit and review a migration before applying it:
 
 ```bash
 npx prisma contract emit
