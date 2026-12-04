@@ -1,0 +1,181 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { UnrecoverableError, type Job } from 'bullmq';
+import { randomUUID } from 'node:crypto';
+import {
+  QUEUE_STORE,
+  type QueueName,
+  type QueuePayload,
+} from './queue.types.js';
+import {
+  QUEUE_HANDLERS,
+  type QueueExecutionStore,
+  type QueueHandler,
+  type QueueHandlerContext,
+} from './queue-execution.types.js';
+
+class CancellationRequested extends Error {}
+class LeaseLost extends Error {}
+class HandlerUnavailable extends Error {}
+class StateUnavailable extends Error {}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LEASE_MS = 60_000;
+const HEARTBEAT_MS = 15_000;
+
+@Injectable()
+export class QueueExecution {
+  constructor(
+    @Inject(QUEUE_STORE) private readonly store: QueueExecutionStore,
+    @Inject(QUEUE_HANDLERS) private readonly handlers: readonly QueueHandler[],
+  ) {}
+
+  async execute(queue: QueueName, job: Job<QueuePayload>): Promise<void> {
+    if (
+      job.name !== 'execute' ||
+      typeof job.id !== 'string' ||
+      !UUID.test(job.id) ||
+      !job.data ||
+      job.data.jobId !== job.id ||
+      Object.keys(job.data).some((key) => key !== 'jobId')
+    )
+      throw new UnrecoverableError('Invalid background job');
+    const token = randomUUID();
+    const state = async <T>(operation: () => Promise<T>): Promise<T> => {
+      try {
+        return await operation();
+      } catch {
+        throw new StateUnavailable();
+      }
+    };
+    let claim;
+    try {
+      claim = await state(() =>
+        this.store.claim(job.id!, queue, token, LEASE_MS),
+      );
+    } catch {
+      throw new Error('Job state unavailable');
+    }
+    if (claim.kind === 'terminal') return;
+    if (claim.kind === 'missing')
+      throw new UnrecoverableError('Durable job unavailable');
+    if (claim.kind === 'busy')
+      throw new Error('Background job is already claimed');
+    const { fence, attemptNumber, maxAttempts } = claim;
+    const controller = new AbortController();
+    let lost = false;
+    let cancellationObserved = false;
+    let heartbeat: Promise<void> | undefined;
+    const checkpoint = async () => {
+      if (lost) throw new LeaseLost();
+      let status;
+      try {
+        status = await state(() =>
+          this.store.checkpoint(job.id!, token, fence, LEASE_MS),
+        );
+      } catch {
+        lost = true;
+        controller.abort();
+        throw new LeaseLost();
+      }
+      if (status === 'LOST') {
+        lost = true;
+        controller.abort();
+        throw new LeaseLost();
+      }
+      if (status === 'CANCELLED') {
+        cancellationObserved = true;
+        controller.abort();
+        throw new CancellationRequested();
+      }
+    };
+    const timer = setInterval(() => {
+      if (heartbeat || controller.signal.aborted) return;
+      heartbeat = checkpoint()
+        .catch((error) => {
+          if (!(error instanceof CancellationRequested)) lost = true;
+          controller.abort();
+        })
+        .finally(() => {
+          heartbeat = undefined;
+        });
+    }, HEARTBEAT_MS);
+    timer.unref();
+    try {
+      await checkpoint();
+      const matches = this.handlers.filter(
+        (handler) =>
+          handler.queue === queue && handler.operation === claim.job.operation,
+      );
+      if (matches.length !== 1) {
+        if (
+          !(await state(() =>
+            this.store.fail(
+              job.id!,
+              token,
+              fence,
+              true,
+              'HANDLER_NOT_REGISTERED',
+            ),
+          ))
+        )
+          throw new LeaseLost();
+        throw new HandlerUnavailable();
+      }
+      const context: QueueHandlerContext = {
+        jobId: job.id,
+        recordId: claim.job.recordId,
+        fence,
+        attemptNumber,
+        maxAttempts,
+        signal: controller.signal,
+        checkpoint,
+      };
+      await matches[0].run(context);
+      clearInterval(timer);
+      if (heartbeat) await heartbeat;
+      if (
+        lost ||
+        !(await state(() => this.store.complete(job.id!, token, fence)))
+      )
+        throw new LeaseLost();
+    } catch (error) {
+      clearInterval(timer);
+      if (heartbeat) await heartbeat;
+      if (lost || error instanceof LeaseLost) throw new Error('Job lease lost');
+      if (error instanceof StateUnavailable)
+        throw new Error('Job state unavailable');
+      if (
+        error instanceof CancellationRequested ||
+        (cancellationObserved &&
+          error instanceof Error &&
+          error.name === 'AbortError')
+      ) {
+        let cancelled: boolean;
+        try {
+          cancelled = await state(() =>
+            this.store.cancelClaim(job.id!, token, fence),
+          );
+        } catch {
+          throw new Error('Job state unavailable');
+        }
+        if (!cancelled) throw new Error('Job lease lost');
+        return;
+      }
+      if (error instanceof HandlerUnavailable)
+        throw new UnrecoverableError('Background job handler unavailable');
+      const terminal = attemptNumber >= maxAttempts;
+      let failed: boolean;
+      try {
+        failed = await state(() =>
+          this.store.fail(job.id!, token, fence, terminal, 'HANDLER_FAILED'),
+        );
+      } catch {
+        throw new Error('Job state unavailable');
+      }
+      if (!failed) throw new Error('Job lease lost');
+      if (terminal) throw new UnrecoverableError('Background job failed');
+      throw new Error('Background job failed');
+    } finally {
+      clearInterval(timer);
+    }
+  }
+}
