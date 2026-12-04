@@ -1,0 +1,378 @@
+[
+  {
+    "id": "table.SocialAccount",
+    "label": "Create table \"SocialAccount\"",
+    "summary": "Creates table \"SocialAccount\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "SocialAccount"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"SocialAccount\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"SocialAccount\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"SocialAccount\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"SocialAccount\"",
+        "sql": "CREATE TABLE \"public\".\"SocialAccount\" (\n  \"accountHandle\" text,\n  \"avatarUrl\" text,\n  \"brandId\" uuid NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"displayName\" text NOT NULL,\n  \"expiresAt\" timestamptz(3),\n  \"id\" uuid NOT NULL,\n  \"permissions\" json NOT NULL,\n  \"platform\" text NOT NULL,\n  \"providerAccountId\" text NOT NULL,\n  \"refreshEncrypted\" text,\n  \"status\" text DEFAULT 'CONNECTED' NOT NULL,\n  \"tokenEncrypted\" text,\n  \"updatedAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"SocialAccount\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": ["\"public\".\"SocialAccount\"", "r", "p"],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"SocialAccount\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.SocialOAuthState",
+    "label": "Create table \"SocialOAuthState\"",
+    "summary": "Creates table \"SocialOAuthState\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "SocialOAuthState"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"SocialOAuthState\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"SocialOAuthState\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"SocialOAuthState\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"SocialOAuthState\"",
+        "sql": "CREATE TABLE \"public\".\"SocialOAuthState\" (\n  \"brandId\" uuid NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"expiresAt\" timestamptz(3) NOT NULL,\n  \"platform\" text NOT NULL,\n  \"redirectUri\" text NOT NULL,\n  \"stateHash\" text NOT NULL,\n  \"subject\" uuid NOT NULL,\n  \"usedAt\" timestamptz(3),\n  \"verifierEncrypted\" text NOT NULL,\n  PRIMARY KEY (\"stateHash\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"SocialOAuthState\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": ["\"public\".\"SocialOAuthState\"", "r", "p"],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"SocialOAuthState\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.SocialAccount.SocialAccount_brandId_platform_providerAccountId_key",
+    "label": "Add unique constraint on \"SocialAccount\" (brandId, platform, providerAccountId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "SocialAccount_brandId_platform_providerAccountId_key",
+        "table": "SocialAccount"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"SocialAccount_brandId_platform_providerAccountId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "SocialAccount_brandId_platform_providerAccountId_key",
+          "public",
+          "\"public\".\"SocialAccount\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"SocialAccount_brandId_platform_providerAccountId_key\" on \"SocialAccount\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"SocialAccount_brandId_platform_providerAccountId_key\"",
+        "sql": "ALTER TABLE \"public\".\"SocialAccount\" ADD CONSTRAINT \"SocialAccount_brandId_platform_providerAccountId_key\" UNIQUE (\"brandId\", \"platform\", \"providerAccountId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"SocialAccount_brandId_platform_providerAccountId_key\" exists on (brandId, platform, providerAccountId)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "SocialAccount_brandId_platform_providerAccountId_key",
+          "public",
+          "\"public\".\"SocialAccount\"",
+          "u",
+          "[\"brandId\",\"platform\",\"providerAccountId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SocialAccount.SocialAccount_brandId_idx_02e95397",
+    "label": "Create index \"SocialAccount_brandId_idx_02e95397\" on \"SocialAccount\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SocialAccount_brandId_idx_02e95397",
+        "table": "SocialAccount"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SocialAccount_brandId_idx_02e95397\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"SocialAccount_brandId_idx_02e95397\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SocialAccount_brandId_idx_02e95397\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SocialAccount_brandId_idx_02e95397\"",
+        "sql": "CREATE INDEX \"SocialAccount_brandId_idx_02e95397\" ON \"public\".\"SocialAccount\" (\"brandId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SocialAccount_brandId_idx_02e95397\" exists on \"SocialAccount\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SocialAccount_brandId_idx_02e95397\"",
+          "i",
+          "I",
+          "\"public\".\"SocialAccount\"",
+          "btree",
+          "[\"brandId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SocialOAuthState.SocialOAuthState_brandId_idx_02e95397",
+    "label": "Create index \"SocialOAuthState_brandId_idx_02e95397\" on \"SocialOAuthState\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SocialOAuthState_brandId_idx_02e95397",
+        "table": "SocialOAuthState"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SocialOAuthState_brandId_idx_02e95397\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"SocialOAuthState_brandId_idx_02e95397\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SocialOAuthState_brandId_idx_02e95397\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SocialOAuthState_brandId_idx_02e95397\"",
+        "sql": "CREATE INDEX \"SocialOAuthState_brandId_idx_02e95397\" ON \"public\".\"SocialOAuthState\" (\"brandId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SocialOAuthState_brandId_idx_02e95397\" exists on \"SocialOAuthState\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SocialOAuthState_brandId_idx_02e95397\"",
+          "i",
+          "I",
+          "\"public\".\"SocialOAuthState\"",
+          "btree",
+          "[\"brandId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SocialOAuthState.SocialOAuthState_expiresAt_idx_6b6b8c10",
+    "label": "Create index \"SocialOAuthState_expiresAt_idx_6b6b8c10\" on \"SocialOAuthState\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SocialOAuthState_expiresAt_idx_6b6b8c10",
+        "table": "SocialOAuthState"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SocialOAuthState_expiresAt_idx_6b6b8c10\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"SocialOAuthState_expiresAt_idx_6b6b8c10\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SocialOAuthState_expiresAt_idx_6b6b8c10\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SocialOAuthState_expiresAt_idx_6b6b8c10\"",
+        "sql": "CREATE INDEX \"SocialOAuthState_expiresAt_idx_6b6b8c10\" ON \"public\".\"SocialOAuthState\" (\"expiresAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SocialOAuthState_expiresAt_idx_6b6b8c10\" exists on \"SocialOAuthState\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SocialOAuthState_expiresAt_idx_6b6b8c10\"",
+          "i",
+          "I",
+          "\"public\".\"SocialOAuthState\"",
+          "btree",
+          "[\"expiresAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.SocialAccount.SocialAccount_brandId_fkey",
+    "label": "Add foreign key \"SocialAccount_brandId_fkey\" on \"SocialAccount\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "SocialAccount_brandId_fkey",
+        "table": "SocialAccount"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"SocialAccount_brandId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "SocialAccount_brandId_fkey",
+          "public",
+          "\"public\".\"SocialAccount\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"SocialAccount_brandId_fkey\" on \"SocialAccount\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"SocialAccount_brandId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"SocialAccount\"\nADD CONSTRAINT \"SocialAccount_brandId_fkey\"\nFOREIGN KEY (\"brandId\")\nREFERENCES \"public\".\"Brand\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"SocialAccount_brandId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "SocialAccount_brandId_fkey",
+          "public",
+          "\"public\".\"SocialAccount\"",
+          "f",
+          "[\"brandId\"]",
+          "\"public\".\"Brand\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.SocialOAuthState.SocialOAuthState_brandId_fkey",
+    "label": "Add foreign key \"SocialOAuthState_brandId_fkey\" on \"SocialOAuthState\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "SocialOAuthState_brandId_fkey",
+        "table": "SocialOAuthState"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"SocialOAuthState_brandId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "SocialOAuthState_brandId_fkey",
+          "public",
+          "\"public\".\"SocialOAuthState\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"SocialOAuthState_brandId_fkey\" on \"SocialOAuthState\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"SocialOAuthState_brandId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"SocialOAuthState\"\nADD CONSTRAINT \"SocialOAuthState_brandId_fkey\"\nFOREIGN KEY (\"brandId\")\nREFERENCES \"public\".\"Brand\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"SocialOAuthState_brandId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "SocialOAuthState_brandId_fkey",
+          "public",
+          "\"public\".\"SocialOAuthState\"",
+          "f",
+          "[\"brandId\"]",
+          "\"public\".\"Brand\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  }
+]
