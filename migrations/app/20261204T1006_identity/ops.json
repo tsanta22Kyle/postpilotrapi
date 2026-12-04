@@ -1,0 +1,136 @@
+[
+  {
+    "id": "table.BusinessUser",
+    "label": "Create table \"BusinessUser\"",
+    "summary": "Creates table \"BusinessUser\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "BusinessUser"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"BusinessUser\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"BusinessUser\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"BusinessUser\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"BusinessUser\"",
+        "sql": "CREATE TABLE \"public\".\"BusinessUser\" (\n  \"avatarUrl\" text,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"deleted\" bool DEFAULT false NOT NULL,\n  \"displayName\" text NOT NULL,\n  \"email\" text NOT NULL,\n  \"eventVersion\" int8 DEFAULT '0'::int8 NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"locale\" text DEFAULT 'fr-FR' NOT NULL,\n  \"role\" text DEFAULT 'USER' NOT NULL,\n  \"subject\" uuid NOT NULL,\n  \"timezone\" text DEFAULT 'Indian/Antananarivo' NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"BusinessUser\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": ["\"public\".\"BusinessUser\"", "r", "p"],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"BusinessUser\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.IdentityEvent",
+    "label": "Create table \"IdentityEvent\"",
+    "summary": "Creates table \"IdentityEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "IdentityEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"IdentityEvent\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"IdentityEvent\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"IdentityEvent\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"IdentityEvent\"",
+        "sql": "CREATE TABLE \"public\".\"IdentityEvent\" (\n  \"id\" uuid NOT NULL,\n  \"receivedAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"IdentityEvent\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": ["\"public\".\"IdentityEvent\"", "r", "p"],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"IdentityEvent\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.BusinessUser.BusinessUser_subject_key",
+    "label": "Add unique constraint on \"BusinessUser\" (subject)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "BusinessUser_subject_key",
+        "table": "BusinessUser"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"BusinessUser_subject_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "BusinessUser_subject_key",
+          "public",
+          "\"public\".\"BusinessUser\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"BusinessUser_subject_key\" on \"BusinessUser\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"BusinessUser_subject_key\"",
+        "sql": "ALTER TABLE \"public\".\"BusinessUser\" ADD CONSTRAINT \"BusinessUser_subject_key\" UNIQUE (\"subject\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"BusinessUser_subject_key\" exists on (subject)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "BusinessUser_subject_key",
+          "public",
+          "\"public\".\"BusinessUser\"",
+          "u",
+          "[\"subject\"]"
+        ]
+      }
+    ]
+  }
+]
