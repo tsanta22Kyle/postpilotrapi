@@ -1,0 +1,75 @@
+import { BadRequestException } from '@nestjs/common';
+import { isUuid } from '../brands/brand-input.js';
+export const GENERATION_SCOPES = [
+  'FULL_CONTENT',
+  'COPY',
+  'DESIGN',
+  'IMAGE',
+  'ILLUSTRATIONS',
+  'TYPOGRAPHY',
+  'EFFECTS',
+  'LAYOUT',
+  'QUALITY_REPAIR',
+] as const;
+export type GenerationScope = (typeof GENERATION_SCOPES)[number];
+export interface GenerationRequest {
+  scope: GenerationScope;
+  instructions?: string;
+  targetLayerId?: string;
+  preserveApprovedLayers: boolean;
+  candidateCount: number;
+  referenceAssetIds: string[];
+}
+export function parseGenerationRequest(value: unknown): GenerationRequest {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new BadRequestException('Invalid generation request');
+  const input = value as Record<string, unknown>;
+  if (
+    Object.keys(input).some(
+      (k) =>
+        ![
+          'scope',
+          'instructions',
+          'targetLayerId',
+          'preserveApprovedLayers',
+          'candidateCount',
+          'referenceAssetIds',
+        ].includes(k),
+    ) ||
+    typeof input.scope !== 'string' ||
+    !GENERATION_SCOPES.includes(input.scope as GenerationScope) ||
+    (input.instructions !== undefined &&
+      (typeof input.instructions !== 'string' ||
+        input.instructions.length > 4000)) ||
+    (input.targetLayerId !== undefined &&
+      (typeof input.targetLayerId !== 'string' ||
+        !input.targetLayerId ||
+        input.targetLayerId.length > 255)) ||
+    (input.preserveApprovedLayers !== undefined &&
+      typeof input.preserveApprovedLayers !== 'boolean') ||
+    (input.candidateCount !== undefined &&
+      (!Number.isInteger(input.candidateCount) ||
+        (input.candidateCount as number) < 1 ||
+        (input.candidateCount as number) > 4)) ||
+    (input.referenceAssetIds !== undefined &&
+      (!Array.isArray(input.referenceAssetIds) ||
+        input.referenceAssetIds.length > 35 ||
+        input.referenceAssetIds.some(
+          (id) => typeof id !== 'string' || !isUuid(id),
+        )))
+  )
+    throw new BadRequestException('Invalid generation request');
+  return {
+    scope: input.scope as GenerationScope,
+    ...(input.instructions !== undefined
+      ? { instructions: input.instructions as string }
+      : {}),
+    ...(input.targetLayerId !== undefined
+      ? { targetLayerId: input.targetLayerId as string }
+      : {}),
+    preserveApprovedLayers:
+      (input.preserveApprovedLayers as boolean | undefined) ?? true,
+    candidateCount: (input.candidateCount as number | undefined) ?? 2,
+    referenceAssetIds: (input.referenceAssetIds as string[] | undefined) ?? [],
+  };
+}

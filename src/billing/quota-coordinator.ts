@@ -1,0 +1,184 @@
+import {
+  canCreateCampaign,
+  canUsePlatforms,
+  canUsePosts,
+  freezeFirstSuccess,
+  type BillingConfig,
+  type BillingPlanCode,
+} from './billing-policy.js';
+export type DestinationState =
+  'PENDING' | 'FAILED' | 'CANCELLED' | 'UNKNOWN_OUTCOME' | 'SUCCESS';
+export type QuotaRecord = {
+  accountId: string;
+  postId: string;
+  state: 'RESERVED' | 'CONSUMED' | 'RELEASED';
+  period: string | null;
+  timezone: string | null;
+  destinations: Array<{ id: string; state: DestinationState }>;
+};
+export interface QuotaTransaction {
+  /** Database clock sampled inside the account-serialized transaction. */
+  now(): Date;
+  account(): Promise<{
+    plan: BillingPlanCode;
+    timezone: string;
+    platforms: string[];
+  }>;
+  /** All account records, including reservations from earlier months. */
+  records(): Promise<QuotaRecord[]>;
+  save(record: QuotaRecord): Promise<void>;
+}
+/** All callbacks for one account must serialize across every process and commit/roll back atomically. */
+export interface QuotaStore {
+  transaction<T>(
+    accountId: string,
+    operation: (tx: QuotaTransaction) => Promise<T>,
+  ): Promise<T>;
+}
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function id(value: string): string {
+  if (typeof value !== 'string' || !uuid.test(value))
+    throw new Error('Invalid quota identifier');
+  return value.toLowerCase();
+}
+function check(condition: boolean, message: string): void {
+  if (!condition) throw new Error(message);
+}
+/** Not wired: this requires an actual serializing durable store and trusted worker outcomes. */
+export class QuotaCoordinator {
+  constructor(
+    private readonly config: BillingConfig,
+    private readonly store: QuotaStore,
+  ) {}
+  async reserve(
+    accountId: string,
+    postId: string,
+    destinationIds: string[],
+    platforms: string[],
+    campaign: boolean,
+  ): Promise<void> {
+    accountId = id(accountId);
+    postId = id(postId);
+    if (
+      !Array.isArray(destinationIds) ||
+      !destinationIds.length ||
+      destinationIds.length > 100 ||
+      typeof campaign !== 'boolean'
+    )
+      throw new Error('Invalid quota reservation');
+    const ids = destinationIds.map(id);
+    if (new Set(ids).size !== ids.length)
+      throw new Error('Duplicate publication');
+    await this.store.transaction(accountId, async (tx) => {
+      const account = await tx.account(),
+        rows = await tx.records();
+      if (rows.some((row) => row.accountId !== accountId))
+        throw new Error('Invalid quota store isolation');
+      const period = freezeFirstSuccess(
+        postId,
+        tx.now(),
+        account.timezone,
+      ).period;
+      const existing = rows.find((row) => row.postId === postId);
+      check(
+        !campaign || canCreateCampaign(this.config, account.plan).allowed,
+        'Campaigns are not included',
+      );
+      check(
+        canUsePlatforms(this.config, account.plan, account.platforms, platforms)
+          .allowed,
+        'Platform limit reached',
+      );
+      const occupied = rows
+        .filter(
+          (row) =>
+            row.state === 'RESERVED' ||
+            (row.state === 'CONSUMED' && row.period === period),
+        )
+        .map((row) => row.postId);
+      if (existing?.state !== 'CONSUMED')
+        check(
+          canUsePosts(this.config, account.plan, occupied, [postId]).allowed,
+          'Monthly post limit reached',
+        );
+      const record: QuotaRecord = existing ?? {
+        accountId,
+        postId,
+        state: 'RESERVED',
+        period: null,
+        timezone: null,
+        destinations: [],
+      };
+      for (const destinationId of ids) {
+        const previous = record.destinations.find(
+          (destination) => destination.id === destinationId,
+        );
+        if (previous && previous.state !== 'PENDING')
+          throw new Error('Publication already completed');
+        if (!previous)
+          record.destinations.push({ id: destinationId, state: 'PENDING' });
+      }
+      if (record.state === 'RELEASED') record.state = 'RESERVED';
+      await tx.save(record);
+    });
+  }
+  async recordOutcome(
+    accountId: string,
+    postId: string,
+    destinationId: string,
+    outcome: Exclude<DestinationState, 'PENDING'>,
+    succeededAt?: Date,
+  ): Promise<void> {
+    accountId = id(accountId);
+    postId = id(postId);
+    destinationId = id(destinationId);
+    if (
+      !['FAILED', 'CANCELLED', 'UNKNOWN_OUTCOME', 'SUCCESS'].includes(outcome)
+    )
+      throw new Error('Invalid outcome');
+    if (
+      outcome === 'SUCCESS' &&
+      (!(succeededAt instanceof Date) ||
+        !Number.isFinite(succeededAt.getTime()))
+    )
+      throw new Error('Success time required');
+    if (outcome !== 'SUCCESS' && succeededAt !== undefined)
+      throw new Error('Unexpected success time');
+    await this.store.transaction(accountId, async (tx) => {
+      if (succeededAt && succeededAt > tx.now())
+        throw new Error('Success time is in the future');
+      const rows = await tx.records();
+      if (rows.some((row) => row.accountId !== accountId))
+        throw new Error('Invalid quota store isolation');
+      const record = rows.find((row) => row.postId === postId),
+        destination = record?.destinations.find(
+          (item) => item.id === destinationId,
+        );
+      if (!record || !destination)
+        throw new Error('Quota reservation not found');
+      if (destination.state === outcome) return;
+      if (
+        !['PENDING', 'UNKNOWN_OUTCOME'].includes(destination.state) ||
+        (destination.state === 'UNKNOWN_OUTCOME' && outcome === 'CANCELLED')
+      )
+        throw new Error('Invalid outcome transition');
+      destination.state = outcome;
+      if (outcome === 'SUCCESS' && record.state !== 'CONSUMED') {
+        if (record.state !== 'RESERVED')
+          throw new Error('Quota reservation released');
+        const account = await tx.account(),
+          frozen = freezeFirstSuccess(postId, succeededAt!, account.timezone);
+        record.state = 'CONSUMED';
+        record.period = frozen.period;
+        record.timezone = frozen.timeZone;
+      } else if (
+        record.state === 'RESERVED' &&
+        record.destinations.every(
+          (item) => item.state === 'FAILED' || item.state === 'CANCELLED',
+        )
+      )
+        record.state = 'RELEASED';
+      await tx.save(record);
+    });
+  }
+}

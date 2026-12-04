@@ -7,6 +7,29 @@ export type ClientOptions = {
     | (string & {});
 };
 
+export type FacebookPageSelection = {
+  brandId: Uuid;
+  expiresAt: string;
+  pages: Array<{
+    id: string;
+    name: string;
+  }>;
+};
+
+export type IdentityWebhookEvent = {
+  eventId: string;
+  /**
+   * Monotonically increasing version for this subject.
+   */
+  version: number;
+  type: 'identity.upsert' | 'identity.delete';
+  subject: string;
+  /**
+   * Required for identity.upsert.
+   */
+  email?: string;
+};
+
 export type Uuid = string;
 
 export type User = {
@@ -16,6 +39,10 @@ export type User = {
   avatarUrl?: string | null;
   locale?: string;
   timezone?: string;
+  /**
+   * Server-managed platform role
+   */
+  platformRole?: 'USER' | 'ADMIN';
   createdAt: string;
 };
 
@@ -73,7 +100,18 @@ export type BrandContext = {
   updatedAt: string;
 };
 
-export type BrandContextInput = BrandContext;
+export type BrandContextInput = {
+  businessSummary?: string | null;
+  products?: Array<string>;
+  services?: Array<string>;
+  audience: Array<string>;
+  toneOfVoice: Array<string>;
+  keyMessages?: Array<string>;
+  avoidedTopics?: Array<string>;
+  competitors?: Array<string>;
+  objectives: Array<string>;
+  sourceNotes?: string | null;
+};
 
 export type BrandKit = {
   brandId: Uuid;
@@ -92,7 +130,20 @@ export type BrandKit = {
   updatedAt: string;
 };
 
-export type BrandKitInput = BrandKit;
+export type BrandKitInput = {
+  logoAssetId?: string | null;
+  colors: Array<{
+    name: string;
+    hex: string;
+    usage?: 'PRIMARY' | 'SECONDARY' | 'ACCENT' | 'BACKGROUND' | 'TEXT';
+  }>;
+  fonts: Array<{
+    family: string;
+    role: 'HEADING' | 'BODY' | 'DISPLAY';
+    weight?: number;
+  }>;
+  visualGuidelines?: Array<string>;
+};
 
 export type AssetType =
   'IMAGE' | 'VIDEO' | 'LOGO' | 'ILLUSTRATION' | 'FONT' | 'OTHER';
@@ -226,6 +277,10 @@ export type PlannedPost = PlannedPostInput & {
 };
 
 export type PlannedPostInput = {
+  /**
+   * Existing draft item identifier; omit for a new item.
+   */
+  id?: string;
   topic: string;
   angle?: string;
   objective: string;
@@ -274,8 +329,14 @@ export type Post = {
   campaignId?: string | null;
   title?: string | null;
   platforms: Array<Platform>;
-  postType: PostType;
-  format: PostFormat;
+  /**
+   * Null only for a planned post whose content type has not yet been selected.
+   */
+  postType: PostType | null;
+  /**
+   * Null only for a planned post whose visual format has not yet been selected.
+   */
+  format: PostFormat | null;
   caption?: string | null;
   hashtags?: Array<string>;
   callToAction?: string | null;
@@ -293,10 +354,16 @@ export type CreatePostRequest = {
   postType: PostType;
   format: PostFormat;
   brief: string;
+  /**
+   * Ready reference assets belonging to the post's brand.
+   */
+  referenceAssetIds?: Array<Uuid>;
   scheduledAt?: string;
 };
 
 export type UpdatePostRequest = {
+  postType?: PostType;
+  format?: PostFormat;
   title?: string | null;
   caption?: string | null;
   hashtags?: Array<string>;
@@ -488,6 +555,101 @@ export type SchedulePublicationRequest = {
    * Shared caption override used for every selected account in v1.
    */
   captionOverride?: string;
+  /**
+   * Provider-specific user choices keyed by selected social account. Exactly one entry is required for each selected Pinterest or TikTok account; other accounts must not have an entry. Validate all entries before creating any publication and revalidate provider eligibility before dispatch; never infer user consent or silently change a destination.
+   */
+  destinationOptions?: Array<
+    PinterestPublicationOptions | TikTokPublicationOptions
+  >;
+};
+
+export type PinterestPublicationOptions = {
+  socialAccountId: Uuid;
+  platform: 'PINTEREST';
+  /**
+   * Board explicitly selected by the user and verified against this connected account.
+   */
+  boardId: string;
+};
+
+export type PinterestBoardPage = {
+  data: Array<{
+    id: string;
+    name: string;
+  }>;
+  page: {
+    hasMore: boolean;
+    nextCursor?: string | null;
+  };
+};
+
+export type TikTokCreatorInfo = {
+  /**
+   * Current creator username to display and confirm before publication.
+   */
+  creatorUsername: string;
+  creatorDisplayName?: string;
+  /**
+   * Values supplied by the provider for this creator.
+   */
+  privacyLevels: Array<string>;
+  /**
+   * Whether the provider permits the creator to enable comments.
+   */
+  commentsAllowed: boolean;
+};
+
+export type TikTokPublicationOptions = {
+  socialAccountId: Uuid;
+  platform: 'TIKTOK';
+  /**
+   * Creator identity explicitly confirmed by the user against current creator information.
+   */
+  confirmedCreatorUsername: string;
+  /**
+   * User-selected value from the current creator-info response; never preselect a value.
+   */
+  privacyLevel: string;
+  /**
+   * User choice constrained by the current creator-info response.
+   */
+  allowComments: boolean;
+  /**
+   * Explicit user choice about automatically adding music.
+   */
+  autoAddMusic: boolean;
+  /**
+   * User disclosure that the post contains commercial content.
+   */
+  commercialContent: boolean;
+  /**
+   * User choice declaring third-party promotional content.
+   */
+  brandContent: boolean;
+  /**
+   * User choice declaring promotion of the creator's own business.
+   */
+  brandOrganic: boolean;
+  /**
+   * User disclosure that the content is AI-generated.
+   */
+  isAigc: boolean;
+  /**
+   * Explicit consent to publish after reviewing the content and TikTok disclosure.
+   */
+  consentGiven: true;
+  /**
+   * User confirms the applicable TikTok music usage disclosure.
+   */
+  musicUsageConfirmed: true;
+  /**
+   * User confirms the applicable branded content policy when commercial content is selected.
+   */
+  brandedPolicyConfirmed: boolean;
+  /**
+   * Index of the selected cover image among the submitted photos.
+   */
+  coverIndex: number;
 };
 
 export type PublicationPage = CursorPage & {
@@ -546,9 +708,204 @@ export type Cursor = string;
 export type Limit = number;
 
 /**
- * ETag of the design version being edited.
+ * Strong ETag of the version being edited; use "0" when creating the first design.
  */
 export type IfMatch = string;
+
+export type ListFacebookPagesForSelectionData = {
+  body?: never;
+  path: {
+    /**
+     * Opaque, short-lived identifier returned in the approved callback redirect, bound to the initiating user and brand.
+     */
+    selectionId: string;
+  };
+  query?: never;
+  url: '/social-accounts/facebook/page-selections/{selectionId}';
+};
+
+export type ListFacebookPagesForSelectionErrors = {
+  /**
+   * Error response following RFC 9457 Problem Details
+   */
+  default: Problem;
+};
+
+export type ListFacebookPagesForSelectionError =
+  ListFacebookPagesForSelectionErrors[keyof ListFacebookPagesForSelectionErrors];
+
+export type ListFacebookPagesForSelectionResponses = {
+  /**
+   * Pages available for explicit selection; provider tokens remain server-side.
+   */
+  200: FacebookPageSelection;
+};
+
+export type ListFacebookPagesForSelectionResponse =
+  ListFacebookPagesForSelectionResponses[keyof ListFacebookPagesForSelectionResponses];
+
+export type CompleteFacebookPageSelectionData = {
+  body: {
+    pageId: string;
+  };
+  path: {
+    /**
+     * Opaque, short-lived identifier returned in the approved callback redirect, bound to the initiating user and brand.
+     */
+    selectionId: string;
+  };
+  query?: never;
+  url: '/social-accounts/facebook/page-selections/{selectionId}';
+};
+
+export type CompleteFacebookPageSelectionErrors = {
+  /**
+   * Error response following RFC 9457 Problem Details
+   */
+  default: Problem;
+};
+
+export type CompleteFacebookPageSelectionError =
+  CompleteFacebookPageSelectionErrors[keyof CompleteFacebookPageSelectionErrors];
+
+export type CompleteFacebookPageSelectionResponses = {
+  /**
+   * Connected Facebook Page
+   */
+  200: SocialAccount;
+};
+
+export type CompleteFacebookPageSelectionResponse =
+  CompleteFacebookPageSelectionResponses[keyof CompleteFacebookPageSelectionResponses];
+
+export type ListPinterestBoardsData = {
+  body?: never;
+  path: {
+    socialAccountId: Uuid;
+  };
+  query?: {
+    cursor?: string;
+    limit?: number;
+  };
+  url: '/social-accounts/{socialAccountId}/pinterest-boards';
+};
+
+export type ListPinterestBoardsErrors = {
+  /**
+   * Error response following RFC 9457 Problem Details
+   */
+  default: Problem;
+};
+
+export type ListPinterestBoardsError =
+  ListPinterestBoardsErrors[keyof ListPinterestBoardsErrors];
+
+export type ListPinterestBoardsResponses = {
+  /**
+   * Boards available for user selection
+   */
+  200: PinterestBoardPage;
+};
+
+export type ListPinterestBoardsResponse =
+  ListPinterestBoardsResponses[keyof ListPinterestBoardsResponses];
+
+export type GetTikTokCreatorInfoData = {
+  body?: never;
+  path: {
+    socialAccountId: Uuid;
+  };
+  query?: never;
+  url: '/social-accounts/{socialAccountId}/tiktok-creator-info';
+};
+
+export type GetTikTokCreatorInfoErrors = {
+  /**
+   * Error response following RFC 9457 Problem Details
+   */
+  default: Problem;
+};
+
+export type GetTikTokCreatorInfoError =
+  GetTikTokCreatorInfoErrors[keyof GetTikTokCreatorInfoErrors];
+
+export type GetTikTokCreatorInfoResponses = {
+  /**
+   * Current creator choices
+   */
+  200: TikTokCreatorInfo;
+};
+
+export type GetTikTokCreatorInfoResponse =
+  GetTikTokCreatorInfoResponses[keyof GetTikTokCreatorInfoResponses];
+
+export type ReceiveSupabaseIdentityWebhookData = {
+  body: IdentityWebhookEvent;
+  headers: {
+    /**
+     * Lowercase hexadecimal HMAC-SHA256 of the exact raw request body.
+     */
+    'X-Webhook-Signature': string;
+  };
+  path?: never;
+  query?: never;
+  url: '/webhooks/supabase';
+};
+
+export type ReceiveSupabaseIdentityWebhookErrors = {
+  /**
+   * Error response following RFC 9457 Problem Details
+   */
+  401: Problem;
+  /**
+   * Error response following RFC 9457 Problem Details
+   */
+  default: Problem;
+};
+
+export type ReceiveSupabaseIdentityWebhookError =
+  ReceiveSupabaseIdentityWebhookErrors[keyof ReceiveSupabaseIdentityWebhookErrors];
+
+export type ReceiveSupabaseIdentityWebhookResponses = {
+  /**
+   * Event recorded or already processed
+   */
+  204: void;
+};
+
+export type ReceiveSupabaseIdentityWebhookResponse =
+  ReceiveSupabaseIdentityWebhookResponses[keyof ReceiveSupabaseIdentityWebhookResponses];
+
+export type SocialAccountCallbackData = {
+  body?: never;
+  path?: never;
+  query: {
+    state: string;
+    code?: string;
+    error?: string;
+  };
+  url: '/social-accounts/callback';
+};
+
+export type SocialAccountCallbackErrors = {
+  /**
+   * Error response following RFC 9457 Problem Details
+   */
+  default: Problem;
+};
+
+export type SocialAccountCallbackError =
+  SocialAccountCallbackErrors[keyof SocialAccountCallbackErrors];
+
+export type SocialAccountCallbackResponses = {
+  /**
+   * Error response following RFC 9457 Problem Details
+   */
+  default: Problem;
+};
+
+export type SocialAccountCallbackResponse =
+  SocialAccountCallbackResponses[keyof SocialAccountCallbackResponses];
 
 export type GetCurrentUserData = {
   body?: never;
@@ -1188,6 +1545,10 @@ export type GenerateCampaignPlanningData = {
 
 export type GenerateCampaignPlanningErrors = {
   /**
+   * Planning generation is not implemented yet.
+   */
+  501: Problem;
+  /**
    * Error response following RFC 9457 Problem Details
    */
   default: Problem;
@@ -1441,7 +1802,7 @@ export type SavePostDesignData = {
   body: DesignDocumentInput;
   headers: {
     /**
-     * ETag of the design version being edited.
+     * Strong ETag of the version being edited; use "0" when creating the first design.
      */
     'If-Match': string;
   };
@@ -1457,6 +1818,10 @@ export type SavePostDesignErrors = {
    * Design was modified by another request
    */
   412: Problem;
+  /**
+   * If-Match is required; use "0" when creating the first design.
+   */
+  428: Problem;
   /**
    * Error response following RFC 9457 Problem Details
    */
@@ -1487,6 +1852,10 @@ export type RenderDesignPreviewData = {
 
 export type RenderDesignPreviewErrors = {
   /**
+   * Preview rendering is not implemented yet.
+   */
+  501: Problem;
+  /**
    * Error response following RFC 9457 Problem Details
    */
   default: Problem;
@@ -1515,6 +1884,10 @@ export type GeneratePostData = {
 };
 
 export type GeneratePostErrors = {
+  /**
+   * Generation submission is not implemented yet.
+   */
+  501: Problem;
   /**
    * Error response following RFC 9457 Problem Details
    */
@@ -1693,6 +2066,10 @@ export type SchedulePostPublicationErrors = {
    */
   409: Problem;
   /**
+   * Publication scheduling is not implemented yet.
+   */
+  501: Problem;
+  /**
    * Error response following RFC 9457 Problem Details
    */
   default: Problem;
@@ -1817,6 +2194,10 @@ export type RetryPublicationErrors = {
    * The publication is not failed, the post is not approved, or its social account is not connected.
    */
   409: Problem;
+  /**
+   * Publication retries are not implemented yet.
+   */
+  501: Problem;
   /**
    * Error response following RFC 9457 Problem Details
    */

@@ -1,0 +1,332 @@
+[
+  {
+    "id": "table.Brand",
+    "label": "Create table \"Brand\"",
+    "summary": "Creates table \"Brand\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Brand"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Brand\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"Brand\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Brand\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Brand\"",
+        "sql": "CREATE TABLE \"public\".\"Brand\" (\n  \"archivedAt\" timestamptz(3),\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"defaultLanguage\" text DEFAULT 'fr' NOT NULL,\n  \"description\" text,\n  \"id\" uuid NOT NULL,\n  \"industry\" text,\n  \"name\" text NOT NULL,\n  \"updatedAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"websiteUrl\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Brand\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": ["\"public\".\"Brand\"", "r", "p"],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Brand\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.BrandMembership",
+    "label": "Create table \"BrandMembership\"",
+    "summary": "Creates table \"BrandMembership\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "BrandMembership"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"BrandMembership\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"BrandMembership\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"BrandMembership\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"BrandMembership\"",
+        "sql": "CREATE TABLE \"public\".\"BrandMembership\" (\n  \"brandId\" uuid NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"revokedAt\" timestamptz(3),\n  \"role\" text DEFAULT 'OWNER' NOT NULL,\n  \"userId\" uuid NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"BrandMembership\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": ["\"public\".\"BrandMembership\"", "r", "p"],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"BrandMembership\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.BrandMembership.BrandMembership_brandId_userId_key",
+    "label": "Add unique constraint on \"BrandMembership\" (brandId, userId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "BrandMembership_brandId_userId_key",
+        "table": "BrandMembership"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"BrandMembership_brandId_userId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "BrandMembership_brandId_userId_key",
+          "public",
+          "\"public\".\"BrandMembership\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"BrandMembership_brandId_userId_key\" on \"BrandMembership\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"BrandMembership_brandId_userId_key\"",
+        "sql": "ALTER TABLE \"public\".\"BrandMembership\" ADD CONSTRAINT \"BrandMembership_brandId_userId_key\" UNIQUE (\"brandId\", \"userId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"BrandMembership_brandId_userId_key\" exists on (brandId, userId)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "BrandMembership_brandId_userId_key",
+          "public",
+          "\"public\".\"BrandMembership\"",
+          "u",
+          "[\"brandId\",\"userId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.BrandMembership.BrandMembership_brandId_idx_02e95397",
+    "label": "Create index \"BrandMembership_brandId_idx_02e95397\" on \"BrandMembership\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "BrandMembership_brandId_idx_02e95397",
+        "table": "BrandMembership"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"BrandMembership_brandId_idx_02e95397\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"BrandMembership_brandId_idx_02e95397\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"BrandMembership_brandId_idx_02e95397\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"BrandMembership_brandId_idx_02e95397\"",
+        "sql": "CREATE INDEX \"BrandMembership_brandId_idx_02e95397\" ON \"public\".\"BrandMembership\" (\"brandId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"BrandMembership_brandId_idx_02e95397\" exists on \"BrandMembership\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"BrandMembership_brandId_idx_02e95397\"",
+          "i",
+          "I",
+          "\"public\".\"BrandMembership\"",
+          "btree",
+          "[\"brandId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.BrandMembership.BrandMembership_userId_idx_a489d58a",
+    "label": "Create index \"BrandMembership_userId_idx_a489d58a\" on \"BrandMembership\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "BrandMembership_userId_idx_a489d58a",
+        "table": "BrandMembership"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"BrandMembership_userId_idx_a489d58a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"BrandMembership_userId_idx_a489d58a\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"BrandMembership_userId_idx_a489d58a\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"BrandMembership_userId_idx_a489d58a\"",
+        "sql": "CREATE INDEX \"BrandMembership_userId_idx_a489d58a\" ON \"public\".\"BrandMembership\" (\"userId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"BrandMembership_userId_idx_a489d58a\" exists on \"BrandMembership\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"BrandMembership_userId_idx_a489d58a\"",
+          "i",
+          "I",
+          "\"public\".\"BrandMembership\"",
+          "btree",
+          "[\"userId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.BrandMembership.BrandMembership_brandId_fkey",
+    "label": "Add foreign key \"BrandMembership_brandId_fkey\" on \"BrandMembership\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "BrandMembership_brandId_fkey",
+        "table": "BrandMembership"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"BrandMembership_brandId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "BrandMembership_brandId_fkey",
+          "public",
+          "\"public\".\"BrandMembership\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"BrandMembership_brandId_fkey\" on \"BrandMembership\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"BrandMembership_brandId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"BrandMembership\"\nADD CONSTRAINT \"BrandMembership_brandId_fkey\"\nFOREIGN KEY (\"brandId\")\nREFERENCES \"public\".\"Brand\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"BrandMembership_brandId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "BrandMembership_brandId_fkey",
+          "public",
+          "\"public\".\"BrandMembership\"",
+          "f",
+          "[\"brandId\"]",
+          "\"public\".\"Brand\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.BrandMembership.BrandMembership_userId_fkey",
+    "label": "Add foreign key \"BrandMembership_userId_fkey\" on \"BrandMembership\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "BrandMembership_userId_fkey",
+        "table": "BrandMembership"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"BrandMembership_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "BrandMembership_userId_fkey",
+          "public",
+          "\"public\".\"BrandMembership\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"BrandMembership_userId_fkey\" on \"BrandMembership\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"BrandMembership_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"BrandMembership\"\nADD CONSTRAINT \"BrandMembership_userId_fkey\"\nFOREIGN KEY (\"userId\")\nREFERENCES \"public\".\"BusinessUser\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"BrandMembership_userId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "BrandMembership_userId_fkey",
+          "public",
+          "\"public\".\"BrandMembership\"",
+          "f",
+          "[\"userId\"]",
+          "\"public\".\"BusinessUser\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  }
+]

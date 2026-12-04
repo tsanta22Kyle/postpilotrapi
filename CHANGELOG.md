@@ -6,6 +6,49 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Added
 
+- Added tested analytics aggregation for authorized brand snapshots, explicit missing/partial data and local-date boundaries; provider collection and the overview endpoint remain unimplemented.
+- Added brand-authorized generation status and cancellation routes with persistent stage state; generation submission and AI execution remain unavailable.
+- Added brand-scoped publication listing, retrieval and pre-dispatch cancellation with policy checks; scheduling and retry explicitly remain unavailable until provenance, quotas and dispatch are integrated.
+- Added publication persistence and draft content-snapshot fields for independent social-account attempts; safe scheduling and provider execution remain outstanding.
+- Added campaign planning draft retrieval and replacement, stable item IDs, ownership checks and idempotent approval that creates planned posts; AI generation remains unavailable.
+- Added PostgreSQL planning persistence and tests for brand isolation, concurrent approval, planned-post creation and subsequent post transitions.
+- Added an OpenAI SDK adapter for validated structured text and image generation or editing with sanitized errors and no implicit SDK retries; asset storage, budget controls and orchestration remain to be integrated.
+- Added strict JSON Schema validation and an opt-in AI provider module with an injected asset-store boundary; no paid provider calls are made by tests.
+- Added generation request snapshots and durable effect markers, plus separate text-provider configuration and explicit input/output limits; paid execution remains disabled pending budget reservations and worker integration.
+- Documented the account-wide free tier (two distinct social platforms, three posts per calendar month in the user's timezone counted at first successful publication and no campaigns), non-production bypass and three environment-configured paid prices and quotas; billing and quota enforcement are not yet implemented.
+- Added tested pure plan-configuration and entitlement decisions, including frozen per-post billing periods and fail-closed environment names; transactional quota reservation and payment integration are still required.
+- Added a tested quota reservation coordinator for shared post attempts, uncertain outcomes and monthly boundaries; durable storage, cross-process locking and enforcement remain outstanding.
+- Added an opt-in TikTok photo adapter and creator-info endpoint with explicit privacy, consent and disclosure inputs; publication orchestration, provider audit and live verification remain outstanding.
+- Added an isolated Instagram image publishing adapter with mocked HTTP tests; OAuth exchange, professional account selection and live verification remain outstanding.
+- Added versioned layered design document retrieval and replacement with strong ETags, transactional stale-write rejection and same-brand ready asset validation.
+- Preserved design-version asset references and added PostgreSQL and HTTP tests for concurrent edits and `If-Match` handling; asynchronous preview rendering remains unavailable.
+- Added a tested Sharp preview renderer for supported raster, rectangle and text layers; queue, generation and stored-preview integration remain outstanding.
+- Added post draft creation, retrieval, cursor/date/status filtering, updates and draft deletion with brand isolation and status transition checks.
+- Added transactional validation and persistence of same-brand ready reference assets and campaign links, with PostgreSQL ownership and lifecycle tests.
+- Prevented deletion of assets referenced by posts and clear a brand kit logo reference transactionally when its asset is deleted.
+- Added an opt-in Pinterest OAuth and image publishing adapter and an authorized, paginated board discovery endpoint; token rotation, publication orchestration and live verification remain outstanding.
+- Added an opt-in X OAuth and text/image publishing adapter with mocked HTTP tests and documented per-post pricing; token rotation, publication orchestration and live verification remain outstanding.
+- Added brand kit retrieval and full replacement for colors, fonts and visual guidelines, including transactional verification of ready, same-brand logo assets.
+- Added PostgreSQL brand kit persistence, migration and tests for input validation, logo ownership/readiness and brand isolation.
+- Added an unregistered Facebook Page OAuth and text/photo adapter with simulated HTTP tests; token exchange compatibility and live provider verification remain unresolved.
+- Added an opt-in LinkedIn member OAuth and text/image publication adapter with mocked HTTP tests and documented permissions; publication orchestration and live verification remain outstanding.
+- Added social OAuth groundwork with one-use state, PKCE, allowlisted redirects, encrypted tokens, brand isolation and local disconnect; provider registration, token refresh and remote revocation remain outstanding.
+- Added a Backblaze B2 storage adapter for object-scoped signed uploads, version-specific reads, metadata checks and paginated deletion of object versions.
+- Added opt-in queue and Assets modules, including image metadata inspection, WebP variants, durable processing, deferred deletion and recurring cleanup of late uploads; real Redis/B2 verification remains outstanding.
+- Added opt-in social account routes with encrypted OAuth state and token storage; provider registration and remote token lifecycle remain outstanding.
+- Added named BullMQ producer foundations for AI, design, assets and publishing, with identifier-only payloads, retry policies and cancellation signals.
+- Added PostgreSQL job reservation, idempotency conflict detection, fenced worker leases, recovery queries and atomic cancellation state changes; Redis recovery testing remains outstanding.
+- Documented official OAuth, publishing, format, permission and review requirements for all six social providers, including TikTok consent and Pinterest board-selection gaps.
+- Added campaign creation, listing, retrieval, updates and archival with cursor pagination, brand authorization and stable response mapping.
+- Added campaign input, date range, platform and status validation, PostgreSQL persistence and migration, including isolated ownership and archive conflict tests.
+- Documented initial platform-managed text and image provider choices, alternatives, pricing assumptions, data controls, adapter contracts and outage handling.
+- Added brand context retrieval and full replacement for the authenticated brand owner or platform administrator.
+- Persisted brand audience, voice, objectives, messages, competitors, products, services, summaries and source notes with a reviewed Prisma migration.
+- Added context input validation, stable empty collection defaults and PostgreSQL tests for isolation, replacement and persistence.
+- Added brand creation, access, updates, archival and cursor pagination with owner isolation and platform administrator moderation.
+- Added Supabase JWT verification, platform roles, identity synchronization and current-user profile routes, with a durable signed identity-event relay.
+- Documented public identity-webhook and social OAuth callback contracts and regenerated the TypeScript client.
+
 - Added a temporary migration probe table and initial Prisma migration to exercise database checks.
 - Added validated application configuration, a shared Prisma runtime with graceful shutdown, and RFC 9457 HTTP errors.
 - Established feature-first NestJS organization, added the core module scaffold, and reserved the Prisma 8 contract and `migrations/app` paths without feature-level entity folders.
@@ -18,6 +61,18 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 - Added production Docker image build and repository setup documentation for CI, client consumption, releases, and GHCR.
 
 ### Changed
+
+- Validate account timezones before persisting profile changes so future monthly quotas can use a valid calendar timezone.
+- Allowed planned posts to omit their not-yet-selected content type and visual format as null; these values must be chosen before content generation or publication.
+- Allowed selecting a planned post's content type and visual format during update before changing its status.
+- Documented design ETag responses, `If-Match: "0"` for first creation and explicit 428/501 responses; layer-specific schemas and preview rendering remain to be completed.
+- Corrected the brand kit input contract to omit server-managed fields and regenerated client types.
+- Extended publication scheduling inputs with explicit Pinterest board and TikTok privacy, comment, promotional disclosure and consent choices; provider-side validation and delivery remain to be implemented.
+- Added Pinterest board discovery and TikTok creator-info endpoints with brand and connected-account authorization, without exposing provider tokens.
+- Added explicit Facebook Page selection using a short-lived user- and brand-bound continuation, with encrypted pending credentials and single-use confirmation; Meta token exchange compatibility and live verification remain outstanding.
+- Added optional same-brand reference asset IDs to post creation and regenerated the TypeScript client.
+- Corrected the brand context input contract so clients need not provide server-managed brand ID or update time; regenerated the TypeScript client.
+- Reused locked brand authorization transactions for feature access, preventing concurrent archival or permission changes from bypassing context checks.
 
 - Documented the Prisma 8 contract at `src/prisma/contract.prisma` and versioned migration packages under `migrations/app` with snapshots under `migrations/snapshots`, replacing the retired `migrations/prisma` layout.
 - Updated the documented Vitest test filename conventions to `.test.ts`, `.integration-test.ts`, and `.e2e-test.ts`.

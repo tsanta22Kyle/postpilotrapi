@@ -1,0 +1,91 @@
+[
+  {
+    "id": "table.DurableJob",
+    "label": "Create table \"DurableJob\"",
+    "summary": "Creates table \"DurableJob\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "DurableJob"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"DurableJob\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"DurableJob\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"DurableJob\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"DurableJob\"",
+        "sql": "CREATE TABLE \"public\".\"DurableJob\" (\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"operation\" text NOT NULL,\n  \"queue\" text NOT NULL,\n  \"recordId\" uuid NOT NULL,\n  \"runAt\" timestamptz(3) NOT NULL,\n  \"status\" text DEFAULT 'PENDING' NOT NULL,\n  \"updatedAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"DurableJob\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": ["\"public\".\"DurableJob\"", "r", "p"],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"DurableJob\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.DurableJob.DurableJob_status_runAt_idx_97459e4a",
+    "label": "Create index \"DurableJob_status_runAt_idx_97459e4a\" on \"DurableJob\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "DurableJob_status_runAt_idx_97459e4a",
+        "table": "DurableJob"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"DurableJob_status_runAt_idx_97459e4a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"DurableJob_status_runAt_idx_97459e4a\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"DurableJob_status_runAt_idx_97459e4a\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"DurableJob_status_runAt_idx_97459e4a\"",
+        "sql": "CREATE INDEX \"DurableJob_status_runAt_idx_97459e4a\" ON \"public\".\"DurableJob\" (\"status\", \"runAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"DurableJob_status_runAt_idx_97459e4a\" exists on \"DurableJob\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"DurableJob_status_runAt_idx_97459e4a\"",
+          "i",
+          "I",
+          "\"public\".\"DurableJob\"",
+          "btree",
+          "[\"status\",\"runAt\"]"
+        ]
+      }
+    ]
+  }
+]

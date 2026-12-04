@@ -1,0 +1,291 @@
+import type {
+  ProviderIdentity,
+  SocialProvider,
+} from '../social-accounts/social-provider.js';
+
+export type LinkedInFailureCode =
+  | 'INVALID_INPUT'
+  | 'UNAUTHORIZED'
+  | 'RATE_LIMITED'
+  | 'REJECTED'
+  | 'UNAVAILABLE'
+  | 'UNKNOWN_OUTCOME';
+export class LinkedInFailure extends Error {
+  constructor(
+    readonly code: LinkedInFailureCode,
+    readonly retryable: boolean,
+    readonly retryAfterSeconds?: number,
+  ) {
+    super(`LinkedIn ${code}`);
+  }
+}
+export interface LinkedInConfig {
+  clientId: string;
+  clientSecret: string;
+  apiVersion: string;
+}
+export interface LinkedInPublication {
+  accountId: string;
+  accessToken: string;
+  text: string;
+  image?: {
+    bytes: Uint8Array;
+    mimeType: string;
+    width: number;
+    height: number;
+  };
+}
+
+/** The caller must persist dispatch/attempt state and prevent duplicate or uncertain sends. */
+export class LinkedInAdapter implements SocialProvider {
+  constructor(
+    private readonly config: LinkedInConfig,
+    private readonly fetcher: typeof fetch = fetch,
+  ) {
+    if (
+      !config.clientId ||
+      !config.clientSecret ||
+      !/^20\d{2}(0[1-9]|1[0-2])$/.test(config.apiVersion)
+    )
+      throw new Error('Invalid LinkedIn configuration');
+  }
+  async authorizationUrl(input: {
+    state: string;
+    codeChallenge: string;
+    callbackUrl: string;
+  }): Promise<string> {
+    const url = new URL('https://www.linkedin.com/oauth/v2/authorization');
+    url.search = new URLSearchParams({
+      response_type: 'code',
+      client_id: this.config.clientId,
+      redirect_uri: input.callbackUrl,
+      state: input.state,
+      scope: 'openid profile w_member_social',
+      code_challenge: input.codeChallenge,
+      code_challenge_method: 'S256',
+    }).toString();
+    return url.toString();
+  }
+  private async request(
+    url: string,
+    options: RequestInit,
+    creatingPost = false,
+  ): Promise<Response> {
+    let response: Response;
+    try {
+      response = await this.fetcher(url, {
+        ...options,
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      throw new LinkedInFailure(
+        creatingPost ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !creatingPost,
+      );
+    }
+    if (!response.ok) {
+      const seconds = Number(response.headers.get('retry-after'));
+      const retryAfter =
+        Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+      if (response.status === 401 || response.status === 403)
+        throw new LinkedInFailure('UNAUTHORIZED', false);
+      if (response.status === 429)
+        throw new LinkedInFailure('RATE_LIMITED', true, retryAfter);
+      if (response.status >= 500)
+        throw new LinkedInFailure(
+          creatingPost ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+          !creatingPost,
+        );
+      throw new LinkedInFailure('REJECTED', false);
+    }
+    return response;
+  }
+  private headers(accessToken: string): Record<string, string> {
+    return {
+      Authorization: `Bearer ${accessToken}`,
+      'Linkedin-Version': this.config.apiVersion,
+      'X-Restli-Protocol-Version': '2.0.0',
+      'Content-Type': 'application/json',
+    };
+  }
+  async exchange(input: {
+    code: string;
+    codeVerifier: string;
+    callbackUrl: string;
+  }): Promise<ProviderIdentity> {
+    const body = new URLSearchParams({
+      grant_type: 'authorization_code',
+      code: input.code,
+      code_verifier: input.codeVerifier,
+      redirect_uri: input.callbackUrl,
+      client_id: this.config.clientId,
+      client_secret: this.config.clientSecret,
+    });
+    const tokenResponse = await this.request(
+      'https://www.linkedin.com/oauth/v2/accessToken',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body,
+      },
+    );
+    let token: {
+      access_token?: unknown;
+      refresh_token?: unknown;
+      expires_in?: unknown;
+      scope?: unknown;
+    };
+    try {
+      token = await tokenResponse.json();
+    } catch {
+      throw new LinkedInFailure('REJECTED', false);
+    }
+    if (
+      !token ||
+      typeof token.access_token !== 'string' ||
+      !token.access_token ||
+      typeof token.expires_in !== 'number' ||
+      !Number.isFinite(token.expires_in) ||
+      token.expires_in <= 0 ||
+      token.expires_in > 315360000
+    )
+      throw new LinkedInFailure('REJECTED', false);
+    const profileResponse = await this.request(
+      'https://api.linkedin.com/v2/userinfo',
+      { headers: { Authorization: `Bearer ${token.access_token}` } },
+    );
+    let profile: { sub?: unknown; name?: unknown; picture?: unknown };
+    try {
+      profile = await profileResponse.json();
+    } catch {
+      throw new LinkedInFailure('REJECTED', false);
+    }
+    if (
+      !profile ||
+      typeof profile.sub !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,256}$/.test(profile.sub) ||
+      typeof profile.name !== 'string' ||
+      !profile.name.trim()
+    )
+      throw new LinkedInFailure('REJECTED', false);
+    return {
+      providerAccountId: profile.sub,
+      displayName: profile.name,
+      avatarUrl: typeof profile.picture === 'string' ? profile.picture : null,
+      accessToken: token.access_token,
+      refreshToken:
+        typeof token.refresh_token === 'string' ? token.refresh_token : null,
+      expiresAt: new Date(Date.now() + token.expires_in * 1000),
+      permissions:
+        typeof token.scope === 'string'
+          ? token.scope.split(/\s+/).filter(Boolean)
+          : [],
+    };
+  }
+  async publish(
+    input: LinkedInPublication,
+  ): Promise<{ providerPostId: string; permalink: string }> {
+    if (
+      !/^[A-Za-z0-9_-]{1,256}$/.test(input.accountId) ||
+      !input.accessToken ||
+      typeof input.text !== 'string' ||
+      input.text.length > 3000 ||
+      (!input.text.trim() && !input.image)
+    )
+      throw new LinkedInFailure('INVALID_INPUT', false);
+    const author = `urn:li:person:${input.accountId}`;
+    let imageId: string | undefined;
+    if (input.image) {
+      const image = input.image;
+      if (
+        !['image/jpeg', 'image/png', 'image/gif'].includes(image.mimeType) ||
+        !Number.isSafeInteger(image.width) ||
+        !Number.isSafeInteger(image.height) ||
+        image.width < 1 ||
+        image.height < 1 ||
+        image.width * image.height >= 36152320 ||
+        !image.bytes.length ||
+        image.bytes.length > 20 * 1024 * 1024
+      )
+        throw new LinkedInFailure('INVALID_INPUT', false);
+      const response = await this.request(
+        'https://api.linkedin.com/rest/images?action=initializeUpload',
+        {
+          method: 'POST',
+          headers: this.headers(input.accessToken),
+          body: JSON.stringify({ initializeUploadRequest: { owner: author } }),
+        },
+      );
+      let payload: { value?: { uploadUrl?: unknown; image?: unknown } };
+      try {
+        payload = await response.json();
+      } catch {
+        throw new LinkedInFailure('REJECTED', false);
+      }
+      if (
+        typeof payload.value?.uploadUrl !== 'string' ||
+        typeof payload.value.image !== 'string' ||
+        !/^urn:li:image:[A-Za-z0-9_-]+$/.test(payload.value.image)
+      )
+        throw new LinkedInFailure('REJECTED', false);
+      let uploadUrl: URL;
+      try {
+        uploadUrl = new URL(payload.value.uploadUrl);
+      } catch {
+        throw new LinkedInFailure('REJECTED', false);
+      }
+      if (
+        uploadUrl.protocol !== 'https:' ||
+        uploadUrl.hostname !== 'www.linkedin.com' ||
+        uploadUrl.port ||
+        !uploadUrl.pathname.startsWith('/dms-uploads/') ||
+        uploadUrl.username ||
+        uploadUrl.password
+      )
+        throw new LinkedInFailure('REJECTED', false);
+      await this.request(uploadUrl.toString(), {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${input.accessToken}`,
+          'Content-Type': image.mimeType,
+        },
+        body: new Blob([new Uint8Array(image.bytes)]),
+      });
+      imageId = payload.value.image;
+    }
+    const post = {
+      author,
+      commentary: input.text,
+      visibility: 'PUBLIC',
+      distribution: {
+        feedDistribution: 'MAIN_FEED',
+        targetEntities: [],
+        thirdPartyDistributionChannels: [],
+      },
+      ...(imageId ? { content: { media: { id: imageId } } } : {}),
+      lifecycleState: 'PUBLISHED',
+      isReshareDisabledByAuthor: false,
+    };
+    const response = await this.request(
+      'https://api.linkedin.com/rest/posts',
+      {
+        method: 'POST',
+        headers: this.headers(input.accessToken),
+        body: JSON.stringify(post),
+      },
+      true,
+    );
+    const id = response.headers.get('x-restli-id');
+    if (
+      response.status !== 201 ||
+      !id ||
+      !/^urn:li:(?:share|ugcPost):[0-9]+$/.test(id)
+    )
+      throw new LinkedInFailure('UNKNOWN_OUTCOME', false);
+    return {
+      providerPostId: id,
+      permalink: `https://www.linkedin.com/feed/update/${id}/`,
+    };
+  }
+}

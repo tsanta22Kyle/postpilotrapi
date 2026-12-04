@@ -1,0 +1,171 @@
+import { BadRequestException } from '@nestjs/common';
+import { isUuid } from '../brands/brand-input.js';
+
+export type PinterestOptions = {
+  socialAccountId: string;
+  platform: 'PINTEREST';
+  boardId: string;
+};
+export type TikTokOptions = {
+  socialAccountId: string;
+  platform: 'TIKTOK';
+  confirmedCreatorUsername: string;
+  privacyLevel: string;
+  allowComments: boolean;
+  autoAddMusic: boolean;
+  commercialContent: boolean;
+  brandContent: boolean;
+  brandOrganic: boolean;
+  isAigc: boolean;
+  consentGiven: true;
+  musicUsageConfirmed: true;
+  brandedPolicyConfirmed: boolean;
+  coverIndex: number;
+};
+export type DestinationOptions = PinterestOptions | TikTokOptions;
+export type ScheduleInput = {
+  socialAccountIds: string[];
+  scheduledAt: Date;
+  captionOverride?: string;
+  destinationOptions: DestinationOptions[];
+};
+const object = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+const allowed = (value: Record<string, unknown>, keys: string[]) =>
+  Object.keys(value).every((key) => keys.includes(key));
+const nonempty = (value: unknown) =>
+  typeof value === 'string' && value.length > 0 && value.length <= 256;
+const tiktokKeys = [
+  'socialAccountId',
+  'platform',
+  'confirmedCreatorUsername',
+  'privacyLevel',
+  'allowComments',
+  'autoAddMusic',
+  'commercialContent',
+  'brandContent',
+  'brandOrganic',
+  'isAigc',
+  'consentGiven',
+  'musicUsageConfirmed',
+  'brandedPolicyConfirmed',
+  'coverIndex',
+];
+const tiktokBools = [
+  'allowComments',
+  'autoAddMusic',
+  'commercialContent',
+  'brandContent',
+  'brandOrganic',
+  'isAigc',
+  'brandedPolicyConfirmed',
+];
+export function validateSchedule(input: unknown): ScheduleInput {
+  const fail = (): never => {
+    throw new BadRequestException('Invalid publication request');
+  };
+  if (
+    !object(input) ||
+    !allowed(input, [
+      'socialAccountIds',
+      'scheduledAt',
+      'captionOverride',
+      'destinationOptions',
+    ])
+  )
+    return fail();
+  const ids = input.socialAccountIds;
+  if (
+    !Array.isArray(ids) ||
+    ids.length < 1 ||
+    ids.length > 100 ||
+    ids.some((id) => typeof id !== 'string' || !isUuid(id)) ||
+    new Set(ids).size !== ids.length
+  )
+    return fail();
+  if (
+    typeof input.scheduledAt !== 'string' ||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(
+      input.scheduledAt,
+    )
+  )
+    return fail();
+  const scheduledAt = new Date(input.scheduledAt);
+  if (
+    !Number.isFinite(scheduledAt.getTime()) ||
+    (input.captionOverride !== undefined &&
+      (typeof input.captionOverride !== 'string' ||
+        input.captionOverride.length > 63206))
+  )
+    return fail();
+  const options = input.destinationOptions ?? [];
+  if (!Array.isArray(options) || options.length > ids.length) return fail();
+  const seen = new Set<string>();
+  for (const option of options) {
+    if (
+      !object(option) ||
+      typeof option.socialAccountId !== 'string' ||
+      !ids.includes(option.socialAccountId) ||
+      seen.has(option.socialAccountId)
+    )
+      return fail();
+    seen.add(option.socialAccountId);
+    if (option.platform === 'PINTEREST') {
+      if (
+        !allowed(option, ['socialAccountId', 'platform', 'boardId']) ||
+        !nonempty(option.boardId)
+      )
+        return fail();
+    } else if (option.platform === 'TIKTOK') {
+      if (
+        !allowed(option, tiktokKeys) ||
+        !nonempty(option.confirmedCreatorUsername) ||
+        !nonempty(option.privacyLevel) ||
+        tiktokBools.some((key) => typeof option[key] !== 'boolean') ||
+        option.consentGiven !== true ||
+        option.musicUsageConfirmed !== true ||
+        !Number.isSafeInteger(option.coverIndex) ||
+        (option.coverIndex as number) < 0 ||
+        option.commercialContent !==
+          (option.brandContent || option.brandOrganic) ||
+        (option.commercialContent &&
+          (!option.brandedPolicyConfirmed ||
+            option.privacyLevel === 'SELF_ONLY'))
+      )
+        return fail();
+    } else return fail();
+  }
+  return {
+    socialAccountIds: ids,
+    scheduledAt,
+    captionOverride: input.captionOverride as string | undefined,
+    destinationOptions: options as DestinationOptions[],
+  };
+}
+/** Enforce option cardinality and platform matching after loading authoritative accounts. */
+export function validateDestinationPlatforms(
+  input: ScheduleInput,
+  accounts: Array<{ id: string; platform: string }>,
+): void {
+  if (
+    accounts.length !== input.socialAccountIds.length ||
+    new Set(accounts.map((account) => account.id)).size !== accounts.length ||
+    accounts.some((account) => !input.socialAccountIds.includes(account.id))
+  )
+    throw new BadRequestException('Invalid publication destinations');
+  const options = new Map(
+    input.destinationOptions.map((entry) => [entry.socialAccountId, entry]),
+  );
+  for (const account of accounts) {
+    const option = options.get(account.id);
+    if (account.platform === 'PINTEREST' || account.platform === 'TIKTOK') {
+      if (!option || option.platform !== account.platform)
+        throw new BadRequestException(
+          'Missing publication destination choices',
+        );
+    } else if (option)
+      throw new BadRequestException(
+        'Unexpected publication destination choices',
+      );
+  }
+}

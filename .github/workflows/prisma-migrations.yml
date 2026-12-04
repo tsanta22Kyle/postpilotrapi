@@ -74,6 +74,13 @@ jobs:
           npx prisma db verify --strict
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO \"MigrationProbe\" (note) VALUES ('ci-probe');"
           test "$(psql "$DATABASE_URL" -At -v ON_ERROR_STOP=1 -c "SELECT note FROM \"MigrationProbe\" WHERE note = 'ci-probe';")" = 'ci-probe'
+      - name: Verify identity persistence and relay against PostgreSQL
+        if: steps.graph.outputs.present == 'true'
+        env:
+          IDENTITY_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postpilotr_fresh
+        run: |
+          npm run test:integration
+          npm run test:identity-relay
       - name: Test upgrade from the target branch
         if: steps.graph.outputs.present == 'true'
         shell: bash

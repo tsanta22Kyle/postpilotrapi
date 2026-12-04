@@ -1,0 +1,128 @@
+import { BadRequestException } from '@nestjs/common';
+import { isUuid } from '../brands/brand-input.js';
+
+export interface PlannedItemInput {
+  id?: string;
+  topic: string;
+  angle?: string;
+  objective: string;
+  contentType?: string;
+  platform: string;
+  scheduledAt: string;
+  notes?: string;
+}
+export interface PlanningInput {
+  items: PlannedItemInput[];
+}
+const platforms = [
+  'INSTAGRAM',
+  'FACEBOOK',
+  'LINKEDIN',
+  'TIKTOK',
+  'X',
+  'PINTEREST',
+];
+const contentTypes = [
+  'EDUCATIONAL',
+  'PROMOTIONAL',
+  'ENTERTAINMENT',
+  'COMMUNITY',
+  'TESTIMONIAL',
+  'ANNOUNCEMENT',
+];
+function object(input: unknown): Record<string, unknown> {
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    throw new BadRequestException('Invalid planning input');
+  return input as Record<string, unknown>;
+}
+function timestamp(value: unknown): string {
+  if (typeof value !== 'string')
+    throw new BadRequestException('Invalid scheduledAt');
+  const match =
+    /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i.exec(
+      value,
+    );
+  if (!match) throw new BadRequestException('Invalid scheduledAt');
+  const [, y, m, d] = match,
+    calendar = new Date(`${y}-${m}-${d}T00:00:00Z`),
+    instant = new Date(value);
+  if (
+    !Number.isFinite(calendar.getTime()) ||
+    calendar.toISOString().slice(0, 10) !== `${y}-${m}-${d}` ||
+    !Number.isFinite(instant.getTime())
+  )
+    throw new BadRequestException('Invalid scheduledAt');
+  return instant.toISOString();
+}
+export function parsePlanningInput(input: unknown): PlanningInput {
+  const data = object(input);
+  if (
+    Object.keys(data).some((key) => key !== 'items') ||
+    !Array.isArray(data.items) ||
+    data.items.length > 100
+  )
+    throw new BadRequestException('Invalid planning input');
+  const ids = new Set<string>();
+  const items = data.items.map((raw) => {
+    const value = object(raw);
+    if (
+      Object.keys(value).some(
+        (key) =>
+          ![
+            'id',
+            'topic',
+            'angle',
+            'objective',
+            'contentType',
+            'platform',
+            'scheduledAt',
+            'notes',
+          ].includes(key),
+      )
+    )
+      throw new BadRequestException('Invalid planning item');
+    for (const key of ['topic', 'objective'] as const)
+      if (
+        typeof value[key] !== 'string' ||
+        !(value[key] as string).trim() ||
+        (value[key] as string).length > 2000
+      )
+        throw new BadRequestException(`Invalid ${key}`);
+    for (const key of ['angle', 'notes'] as const)
+      if (
+        value[key] !== undefined &&
+        (typeof value[key] !== 'string' || (value[key] as string).length > 5000)
+      )
+        throw new BadRequestException(`Invalid ${key}`);
+    if (
+      typeof value.platform !== 'string' ||
+      !platforms.includes(value.platform)
+    )
+      throw new BadRequestException('Invalid platform');
+    if (
+      value.contentType !== undefined &&
+      (typeof value.contentType !== 'string' ||
+        !contentTypes.includes(value.contentType))
+    )
+      throw new BadRequestException('Invalid content type');
+    if (
+      value.id !== undefined &&
+      (typeof value.id !== 'string' || !isUuid(value.id) || ids.has(value.id))
+    )
+      throw new BadRequestException('Invalid planning item ID');
+    if (typeof value.id === 'string') ids.add(value.id);
+    return {
+      ...(value.id === undefined ? {} : { id: value.id as string }),
+      topic: value.topic as string,
+      ...(value.angle === undefined ? {} : { angle: value.angle as string }),
+      objective: value.objective as string,
+      ...(value.contentType === undefined
+        ? {}
+        : { contentType: value.contentType as string }),
+      platform: value.platform,
+      scheduledAt: timestamp(value.scheduledAt),
+      ...(value.notes === undefined ? {} : { notes: value.notes as string }),
+    };
+  });
+  return { items };
+}

@@ -1,0 +1,443 @@
+import type {
+  ProviderIdentity,
+  SocialProvider,
+} from '../social-accounts/social-provider.js';
+
+export class TikTokFailure extends Error {
+  constructor(
+    readonly code:
+      | 'INVALID_INPUT'
+      | 'REJECTED'
+      | 'UNAUTHORIZED'
+      | 'RATE_LIMITED'
+      | 'UNAVAILABLE'
+      | 'UNKNOWN_OUTCOME',
+    readonly retryable: boolean,
+  ) {
+    super(`TikTok ${code}`);
+  }
+}
+export interface TikTokConfig {
+  clientKey: string;
+  clientSecret: string;
+  verifiedMediaPrefix: string;
+}
+export type Privacy =
+  | 'PUBLIC_TO_EVERYONE'
+  | 'MUTUAL_FOLLOW_FRIENDS'
+  | 'FOLLOWER_OF_CREATOR'
+  | 'SELF_ONLY';
+export interface PhotoPublication {
+  accessToken: string;
+  confirmedCreatorUsername: string;
+  privacyLevel: Privacy;
+  disableComment: boolean;
+  autoAddMusic: boolean;
+  brandContent: boolean;
+  brandOrganic: boolean;
+  commercialContent: boolean;
+  isAigc: boolean;
+  consentConfirmed: true;
+  musicUsageConfirmed: true;
+  brandedPolicyConfirmed: boolean;
+  coverIndex: number;
+  title?: string;
+  description?: string;
+  photos: Array<{
+    url: string;
+    mimeType: string;
+    sizeBytes: number;
+    width: number;
+    height: number;
+  }>;
+}
+const API = 'https://open.tiktokapis.com/v2';
+const privacy = [
+  'PUBLIC_TO_EVERYONE',
+  'MUTUAL_FOLLOW_FRIENDS',
+  'FOLLOWER_OF_CREATOR',
+  'SELF_ONLY',
+];
+function string(value: unknown, max = 8192): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= max;
+}
+function callback(value: string): boolean {
+  try {
+    const u = new URL(value);
+    return (
+      u.protocol === 'https:' &&
+      !u.username &&
+      !u.password &&
+      !u.search &&
+      !u.hash
+    );
+  } catch {
+    return false;
+  }
+}
+function auth(token: string) {
+  if (!string(token) || /\s/.test(token))
+    throw new TikTokFailure('INVALID_INPUT', false);
+  return { Authorization: `Bearer ${token}` };
+}
+export class TikTokAdapter implements SocialProvider {
+  private readonly prefix: URL;
+  constructor(
+    private readonly config: TikTokConfig,
+    private readonly fetcher: typeof fetch = fetch,
+  ) {
+    if (
+      !config ||
+      !string(config.clientKey, 255) ||
+      !string(config.clientSecret, 4096) ||
+      !callback(config.verifiedMediaPrefix)
+    )
+      throw new Error('Invalid TikTok configuration');
+    this.prefix = new URL(config.verifiedMediaPrefix);
+    if (
+      !this.prefix.pathname.endsWith('/') ||
+      /%(?:2f|5c|25)/i.test(this.prefix.pathname)
+    )
+      throw new Error('Invalid TikTok configuration');
+  }
+  async authorizationUrl(input: {
+    state: string;
+    codeChallenge: string;
+    callbackUrl: string;
+  }): Promise<string> {
+    if (!input || !string(input.state, 1024) || !callback(input.callbackUrl))
+      throw new TikTokFailure('INVALID_INPUT', false);
+    const url = new URL('https://www.tiktok.com/v2/auth/authorize/');
+    url.search = new URLSearchParams({
+      client_key: this.config.clientKey,
+      scope: 'user.info.basic,video.publish',
+      response_type: 'code',
+      redirect_uri: input.callbackUrl,
+      state: input.state,
+    }).toString();
+    return url.toString();
+  }
+  private async request(
+    path: string,
+    init: RequestInit,
+    effect: boolean,
+    envelope = true,
+  ): Promise<Record<string, unknown>> {
+    let response: Response;
+    try {
+      response = await this.fetcher(`${API}${path}`, {
+        ...init,
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      throw new TikTokFailure(
+        effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !effect,
+      );
+    }
+    if (!response.ok) {
+      if (response.status === 429)
+        throw new TikTokFailure('RATE_LIMITED', true);
+      if (response.status === 401 || response.status === 403)
+        throw new TikTokFailure('UNAUTHORIZED', false);
+      if (response.status >= 500)
+        throw new TikTokFailure(
+          effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+          !effect,
+        );
+      throw new TikTokFailure('REJECTED', false);
+    }
+    let data: Record<string, unknown>;
+    try {
+      const parsed: unknown = await response.json();
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+        throw new Error();
+      data = parsed as Record<string, unknown>;
+    } catch {
+      throw new TikTokFailure(
+        effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !effect,
+      );
+    }
+    if (!envelope) {
+      if ('error' in data) throw new TikTokFailure('REJECTED', false);
+      return data;
+    }
+    const err = data.error as Record<string, unknown> | undefined;
+    if (!err || typeof err !== 'object' || typeof err.code !== 'string')
+      throw new TikTokFailure(
+        effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !effect,
+      );
+    if (err.code !== 'ok') {
+      if (err.code === 'rate_limit_exceeded')
+        throw new TikTokFailure('RATE_LIMITED', true);
+      throw new TikTokFailure('REJECTED', false);
+    }
+    if (!data.data || typeof data.data !== 'object' || Array.isArray(data.data))
+      throw new TikTokFailure(
+        effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !effect,
+      );
+    return data.data as Record<string, unknown>;
+  }
+  private async token(params: URLSearchParams) {
+    params.set('client_key', this.config.clientKey);
+    params.set('client_secret', this.config.clientSecret);
+    const result = await this.request(
+      '/oauth/token/',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params,
+      },
+      true,
+      false,
+    );
+    if (
+      !string(result.access_token) ||
+      !string(result.open_id, 255) ||
+      !string(result.scope, 4096) ||
+      !Number.isSafeInteger(result.expires_in) ||
+      (result.expires_in as number) <= 0 ||
+      (result.expires_in as number) > 315576000 ||
+      (result.refresh_token !== undefined && !string(result.refresh_token))
+    )
+      throw new TikTokFailure('UNKNOWN_OUTCOME', false);
+    return {
+      accessToken: result.access_token,
+      openId: result.open_id,
+      ...(result.refresh_token
+        ? { refreshToken: result.refresh_token as string }
+        : {}),
+      expiresAt: new Date(Date.now() + (result.expires_in as number) * 1000),
+      permissions: result.scope.split(',').filter(Boolean),
+    };
+  }
+  async exchange(input: {
+    code: string;
+    codeVerifier: string;
+    callbackUrl: string;
+  }): Promise<ProviderIdentity> {
+    if (!input || !string(input.code, 4096) || !callback(input.callbackUrl))
+      throw new TikTokFailure('INVALID_INPUT', false);
+    const token = await this.token(
+      new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: input.code,
+        redirect_uri: input.callbackUrl,
+      }),
+    );
+    const result = await this.request(
+      '/user/info/?fields=open_id,avatar_url,display_name',
+      { method: 'GET', headers: auth(token.accessToken) },
+      false,
+    );
+    const user = result.user as Record<string, unknown> | undefined;
+    if (
+      !user ||
+      user.open_id !== token.openId ||
+      !string(user.display_name, 255)
+    )
+      throw new TikTokFailure('UNAVAILABLE', false);
+    let avatarUrl: string | undefined;
+    if (typeof user.avatar_url === 'string') {
+      try {
+        const u = new URL(user.avatar_url);
+        if (u.protocol === 'https:' && !u.username && !u.password)
+          avatarUrl = u.toString();
+      } catch {}
+    }
+    return {
+      providerAccountId: token.openId,
+      displayName: user.display_name,
+      ...(avatarUrl ? { avatarUrl } : {}),
+      accessToken: token.accessToken,
+      ...(token.refreshToken ? { refreshToken: token.refreshToken } : {}),
+      expiresAt: token.expiresAt,
+      permissions: token.permissions,
+    };
+  }
+  async refresh(refreshToken: string) {
+    if (!string(refreshToken) || /\s/.test(refreshToken))
+      throw new TikTokFailure('INVALID_INPUT', false);
+    const { openId: _openId, ...token } = await this.token(
+      new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      }),
+    );
+    return token;
+  }
+  async creatorInfo(accessToken: string) {
+    const data = await this.request(
+      '/post/publish/creator_info/query/',
+      {
+        method: 'POST',
+        headers: { ...auth(accessToken), 'Content-Type': 'application/json' },
+        body: '{}',
+      },
+      false,
+    );
+    if (
+      !string(data.creator_username, 255) ||
+      !string(data.creator_nickname, 255) ||
+      typeof data.comment_disabled !== 'boolean' ||
+      !Array.isArray(data.privacy_level_options) ||
+      !data.privacy_level_options.length ||
+      data.privacy_level_options.some(
+        (v: unknown) => typeof v !== 'string' || !privacy.includes(v),
+      )
+    )
+      throw new TikTokFailure('UNAVAILABLE', false);
+    return {
+      username: data.creator_username,
+      nickname: data.creator_nickname,
+      privacyOptions: data.privacy_level_options as Privacy[],
+      commentDisabled: data.comment_disabled,
+    };
+  }
+  private mediaUrl(value: string): boolean {
+    try {
+      if (!string(value) || /%(?:2f|5c|25)/i.test(new URL(value).pathname))
+        return false;
+      const u = new URL(value);
+      return (
+        u.protocol === 'https:' &&
+        !u.username &&
+        !u.password &&
+        !u.hash &&
+        u.origin === this.prefix.origin &&
+        u.pathname.startsWith(this.prefix.pathname)
+      );
+    } catch {
+      return false;
+    }
+  }
+  async publishPhoto(
+    input: PhotoPublication,
+  ): Promise<{ publishId: string; status: 'PROCESSING' }> {
+    if (
+      !input ||
+      !string(input.confirmedCreatorUsername, 255) ||
+      !privacy.includes(input.privacyLevel) ||
+      [
+        'disableComment',
+        'autoAddMusic',
+        'brandContent',
+        'brandOrganic',
+        'commercialContent',
+        'isAigc',
+        'brandedPolicyConfirmed',
+      ].some((k) => typeof input[k as keyof PhotoPublication] !== 'boolean') ||
+      input.consentConfirmed !== true ||
+      input.musicUsageConfirmed !== true ||
+      input.commercialContent !== (input.brandContent || input.brandOrganic) ||
+      (input.brandContent &&
+        (!input.brandedPolicyConfirmed ||
+          input.privacyLevel === 'SELF_ONLY')) ||
+      !Array.isArray(input.photos) ||
+      input.photos.length < 1 ||
+      input.photos.length > 35 ||
+      !Number.isInteger(input.coverIndex) ||
+      input.coverIndex < 0 ||
+      input.coverIndex >= input.photos.length ||
+      (input.title !== undefined &&
+        (typeof input.title !== 'string' || input.title.length > 90)) ||
+      (input.description !== undefined &&
+        (typeof input.description !== 'string' ||
+          input.description.length > 4000)) ||
+      input.photos.some(
+        (p) =>
+          !p ||
+          !this.mediaUrl(p.url) ||
+          !['image/jpeg', 'image/webp'].includes(p.mimeType) ||
+          !Number.isSafeInteger(p.sizeBytes) ||
+          p.sizeBytes <= 0 ||
+          p.sizeBytes > 20000000 ||
+          !Number.isInteger(p.width) ||
+          !Number.isInteger(p.height) ||
+          p.width <= 0 ||
+          p.height <= 0 ||
+          p.width > 1080 ||
+          p.height > 1080,
+      )
+    )
+      throw new TikTokFailure('INVALID_INPUT', false);
+    const headers = auth(input.accessToken);
+    const creator = await this.creatorInfo(input.accessToken);
+    if (
+      creator.username !== input.confirmedCreatorUsername ||
+      !creator.privacyOptions.includes(input.privacyLevel) ||
+      (creator.commentDisabled && !input.disableComment)
+    )
+      throw new TikTokFailure('REJECTED', false);
+    const result = await this.request(
+      '/post/publish/content/init/',
+      {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          post_info: {
+            ...(input.title === undefined ? {} : { title: input.title }),
+            ...(input.description === undefined
+              ? {}
+              : { description: input.description }),
+            privacy_level: input.privacyLevel,
+            disable_comment: input.disableComment,
+            auto_add_music: input.autoAddMusic,
+            brand_content_toggle: input.brandContent,
+            brand_organic_toggle: input.brandOrganic,
+          },
+          source_info: {
+            source: 'PULL_FROM_URL',
+            photo_cover_index: input.coverIndex,
+            photo_images: input.photos.map((p) => p.url),
+          },
+          post_mode: 'DIRECT_POST',
+          media_type: 'PHOTO',
+          is_aigc: input.isAigc,
+        }),
+      },
+      true,
+    );
+    if (!string(result.publish_id, 255))
+      throw new TikTokFailure('UNKNOWN_OUTCOME', false);
+    return { publishId: result.publish_id, status: 'PROCESSING' };
+  }
+  async status(accessToken: string, publishId: string) {
+    if (!string(publishId, 255))
+      throw new TikTokFailure('INVALID_INPUT', false);
+    const data = await this.request(
+      '/post/publish/status/fetch/',
+      {
+        method: 'POST',
+        headers: { ...auth(accessToken), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ publish_id: publishId }),
+      },
+      false,
+    );
+    const statuses = [
+      'PROCESSING_UPLOAD',
+      'PROCESSING_DOWNLOAD',
+      'SEND_TO_USER_INBOX',
+      'PUBLISH_COMPLETE',
+      'FAILED',
+    ];
+    if (
+      typeof data.status !== 'string' ||
+      !statuses.includes(data.status) ||
+      (data.publicaly_available_post_id !== undefined &&
+        (!Array.isArray(data.publicaly_available_post_id) ||
+          data.publicaly_available_post_id.some(
+            (x: unknown) => !string(x, 255),
+          )))
+    )
+      throw new TikTokFailure('UNAVAILABLE', false);
+    return {
+      status: data.status,
+      postIds: (data.publicaly_available_post_id as string[] | undefined) ?? [],
+    };
+  }
+}

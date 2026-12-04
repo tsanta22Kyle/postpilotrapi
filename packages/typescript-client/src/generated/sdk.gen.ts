@@ -27,6 +27,9 @@ import type {
   CompleteAssetUploadData,
   CompleteAssetUploadErrors,
   CompleteAssetUploadResponses,
+  CompleteFacebookPageSelectionData,
+  CompleteFacebookPageSelectionErrors,
+  CompleteFacebookPageSelectionResponses,
   CreateBrandData,
   CreateBrandErrors,
   CreateBrandResponses,
@@ -87,6 +90,9 @@ import type {
   GetPublicationData,
   GetPublicationErrors,
   GetPublicationResponses,
+  GetTikTokCreatorInfoData,
+  GetTikTokCreatorInfoErrors,
+  GetTikTokCreatorInfoResponses,
   ListAssetsData,
   ListAssetsErrors,
   ListAssetsResponses,
@@ -96,6 +102,12 @@ import type {
   ListCampaignsData,
   ListCampaignsErrors,
   ListCampaignsResponses,
+  ListFacebookPagesForSelectionData,
+  ListFacebookPagesForSelectionErrors,
+  ListFacebookPagesForSelectionResponses,
+  ListPinterestBoardsData,
+  ListPinterestBoardsErrors,
+  ListPinterestBoardsResponses,
   ListPostsData,
   ListPostsErrors,
   ListPostsResponses,
@@ -105,6 +117,9 @@ import type {
   ListSocialAccountsData,
   ListSocialAccountsErrors,
   ListSocialAccountsResponses,
+  ReceiveSupabaseIdentityWebhookData,
+  ReceiveSupabaseIdentityWebhookErrors,
+  ReceiveSupabaseIdentityWebhookResponses,
   RenderDesignPreviewData,
   RenderDesignPreviewErrors,
   RenderDesignPreviewResponses,
@@ -123,6 +138,9 @@ import type {
   SchedulePostPublicationData,
   SchedulePostPublicationErrors,
   SchedulePostPublicationResponses,
+  SocialAccountCallbackData,
+  SocialAccountCallbackErrors,
+  SocialAccountCallbackResponses,
   StartSocialAccountConnectionData,
   StartSocialAccountConnectionErrors,
   StartSocialAccountConnectionResponses,
@@ -163,6 +181,143 @@ export type Options<
    */
   meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
+
+/**
+ * List Facebook Pages available for this connection
+ */
+export const listFacebookPagesForSelection = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<ListFacebookPagesForSelectionData, ThrowOnError>,
+): RequestResult<
+  ListFacebookPagesForSelectionResponses,
+  ListFacebookPagesForSelectionErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ListFacebookPagesForSelectionResponses,
+    ListFacebookPagesForSelectionErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/social-accounts/facebook/page-selections/{selectionId}',
+    ...options,
+  });
+
+/**
+ * Connect the Facebook Page explicitly selected by the user
+ *
+ * The selection is bound to the authenticated initiating user and brand, expires and can be consumed only once.
+ */
+export const completeFacebookPageSelection = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<CompleteFacebookPageSelectionData, ThrowOnError>,
+): RequestResult<
+  CompleteFacebookPageSelectionResponses,
+  CompleteFacebookPageSelectionErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    CompleteFacebookPageSelectionResponses,
+    CompleteFacebookPageSelectionErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/social-accounts/facebook/page-selections/{selectionId}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * List available Pinterest boards for an authorized connected account
+ */
+export const listPinterestBoards = <ThrowOnError extends boolean = false>(
+  options: Options<ListPinterestBoardsData, ThrowOnError>,
+): RequestResult<
+  ListPinterestBoardsResponses,
+  ListPinterestBoardsErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ListPinterestBoardsResponses,
+    ListPinterestBoardsErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/social-accounts/{socialAccountId}/pinterest-boards',
+    ...options,
+  });
+
+/**
+ * Get current TikTok creator choices for a connected account
+ *
+ * Fetch current creator information before presenting privacy and interaction choices; a choice must not be selected automatically.
+ */
+export const getTikTokCreatorInfo = <ThrowOnError extends boolean = false>(
+  options: Options<GetTikTokCreatorInfoData, ThrowOnError>,
+): RequestResult<
+  GetTikTokCreatorInfoResponses,
+  GetTikTokCreatorInfoErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    GetTikTokCreatorInfoResponses,
+    GetTikTokCreatorInfoErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/social-accounts/{socialAccountId}/tiktok-creator-info',
+    ...options,
+  });
+
+/**
+ * Receive a signed identity event from the trusted Supabase event relay
+ *
+ * The relay signs the exact request body and supplies a stable event ID and a monotonic per-user event version. This is not a native Supabase database webhook format.
+ */
+export const receiveSupabaseIdentityWebhook = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<ReceiveSupabaseIdentityWebhookData, ThrowOnError>,
+): RequestResult<
+  ReceiveSupabaseIdentityWebhookResponses,
+  ReceiveSupabaseIdentityWebhookErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    ReceiveSupabaseIdentityWebhookResponses,
+    ReceiveSupabaseIdentityWebhookErrors,
+    ThrowOnError
+  >({
+    url: '/webhooks/supabase',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * Complete a social provider authorization
+ *
+ * Validate a short-lived single-use state and redirect to an approved application URL. For Facebook Page selection, the approved redirect carries oauth=select_page and a short-lived selectionId; provider tokens never reach the browser.
+ */
+export const socialAccountCallback = <ThrowOnError extends boolean = false>(
+  options: Options<SocialAccountCallbackData, ThrowOnError>,
+): RequestResult<
+  SocialAccountCallbackResponses,
+  SocialAccountCallbackErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    SocialAccountCallbackResponses,
+    SocialAccountCallbackErrors,
+    ThrowOnError
+  >({ url: '/social-accounts/callback', ...options });
 
 /**
  * Get the authenticated user

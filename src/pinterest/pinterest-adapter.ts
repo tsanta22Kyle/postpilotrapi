@@ -1,0 +1,388 @@
+import type {
+  ProviderIdentity,
+  SocialProvider,
+} from '../social-accounts/social-provider.js';
+
+export type PinterestFailureCode =
+  | 'INVALID_INPUT'
+  | 'UNAUTHORIZED'
+  | 'RATE_LIMITED'
+  | 'REJECTED'
+  | 'UNAVAILABLE'
+  | 'UNKNOWN_OUTCOME';
+export class PinterestFailure extends Error {
+  constructor(
+    readonly code: PinterestFailureCode,
+    readonly retryable: boolean,
+    readonly retryAfterSeconds?: number,
+  ) {
+    super(`Pinterest ${code}`);
+  }
+}
+export interface PinterestConfig {
+  clientId: string;
+  clientSecret: string;
+}
+export interface PinterestPublication {
+  accessToken: string;
+  boardId: string;
+  imageUrl: string;
+  description: string;
+  title?: string;
+  link?: string;
+}
+export interface PinterestBoard {
+  id: string;
+  name: string;
+  privacy?: string;
+}
+const SCOPES = [
+  'user_accounts:read',
+  'boards:read',
+  'boards:write',
+  'pins:read',
+  'pins:write',
+];
+const ID = /^\d{1,32}$/;
+const API = 'https://api.pinterest.com/v5';
+
+function validHttps(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      !url.hash &&
+      !!url.hostname
+    );
+  } catch {
+    return false;
+  }
+}
+function accessHeader(token: string): Record<string, string> {
+  if (
+    typeof token !== 'string' ||
+    !token ||
+    token.length > 8192 ||
+    /\s/.test(token)
+  )
+    throw new PinterestFailure('INVALID_INPUT', false);
+  return { Authorization: `Bearer ${token}` };
+}
+
+/** The caller owns durable attempt state and must not replay unknown outcomes. */
+export class PinterestAdapter implements SocialProvider {
+  constructor(
+    private readonly config: PinterestConfig,
+    private readonly fetcher: typeof fetch = fetch,
+  ) {
+    if (
+      !config ||
+      typeof config.clientId !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,255}$/.test(config.clientId) ||
+      typeof config.clientSecret !== 'string' ||
+      !config.clientSecret ||
+      config.clientSecret.length > 4096
+    )
+      throw new Error('Invalid Pinterest configuration');
+  }
+  async authorizationUrl(input: {
+    state: string;
+    codeChallenge: string;
+    callbackUrl: string;
+  }): Promise<string> {
+    if (
+      !input ||
+      typeof input.state !== 'string' ||
+      !input.state ||
+      input.state.length > 1024 ||
+      !validHttps(input.callbackUrl)
+    )
+      throw new PinterestFailure('INVALID_INPUT', false);
+    const url = new URL('https://www.pinterest.com/oauth/');
+    url.search = new URLSearchParams({
+      client_id: this.config.clientId,
+      redirect_uri: input.callbackUrl,
+      response_type: 'code',
+      scope: SCOPES.join(','),
+      state: input.state,
+    }).toString();
+    return url.toString();
+  }
+  private async request(
+    url: string,
+    options: RequestInit,
+    effect = false,
+  ): Promise<Record<string, unknown>> {
+    let response: Response;
+    try {
+      response = await this.fetcher(url, {
+        ...options,
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      throw new PinterestFailure(
+        effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !effect,
+      );
+    }
+    if (!response.ok) {
+      const value = response.headers.get('retry-after');
+      const seconds = value && /^\d+$/.test(value) ? Number(value) : undefined;
+      const retryAfter =
+        seconds !== undefined &&
+        Number.isSafeInteger(seconds) &&
+        seconds > 0 &&
+        seconds <= 86400
+          ? seconds
+          : undefined;
+      if (response.status === 401 || response.status === 403)
+        throw new PinterestFailure('UNAUTHORIZED', false);
+      if (response.status === 429)
+        throw new PinterestFailure('RATE_LIMITED', true, retryAfter);
+      if (response.status >= 500)
+        throw new PinterestFailure(
+          effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+          !effect,
+        );
+      throw new PinterestFailure('REJECTED', false);
+    }
+    try {
+      const body: unknown = await response.json();
+      if (!body || typeof body !== 'object' || Array.isArray(body))
+        throw new Error();
+      return body as Record<string, unknown>;
+    } catch {
+      throw new PinterestFailure(
+        effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !effect,
+      );
+    }
+  }
+  private async token(body: URLSearchParams): Promise<{
+    accessToken: string;
+    refreshToken?: string;
+    expiresAt: Date;
+    permissions: string[];
+  }> {
+    const authorization = Buffer.from(
+      `${this.config.clientId}:${this.config.clientSecret}`,
+      'utf8',
+    ).toString('base64');
+    const result = await this.request(
+      `${API}/oauth/token`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${authorization}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body,
+      },
+      true,
+    );
+    if (
+      typeof result.access_token !== 'string' ||
+      !result.access_token ||
+      typeof result.expires_in !== 'number' ||
+      !Number.isSafeInteger(result.expires_in) ||
+      result.expires_in <= 0 ||
+      result.expires_in > 315_576_000 ||
+      typeof result.scope !== 'string' ||
+      (result.refresh_token !== undefined &&
+        typeof result.refresh_token !== 'string')
+    )
+      throw new PinterestFailure('UNKNOWN_OUTCOME', false);
+    const permissions = result.scope.split(/[\s,]+/).filter(Boolean);
+    return {
+      accessToken: result.access_token,
+      ...(result.refresh_token
+        ? { refreshToken: result.refresh_token as string }
+        : {}),
+      expiresAt: new Date(Date.now() + result.expires_in * 1000),
+      permissions,
+    };
+  }
+  async exchange(input: {
+    code: string;
+    codeVerifier: string;
+    callbackUrl: string;
+  }): Promise<ProviderIdentity> {
+    if (
+      !input ||
+      typeof input.code !== 'string' ||
+      !input.code ||
+      input.code.length > 4096 ||
+      !validHttps(input.callbackUrl)
+    )
+      throw new PinterestFailure('INVALID_INPUT', false);
+    const token = await this.token(
+      new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: input.code,
+        redirect_uri: input.callbackUrl,
+      }),
+    );
+    const account = await this.request(`${API}/user_account`, {
+      method: 'GET',
+      headers: accessHeader(token.accessToken),
+    });
+    if (
+      typeof account.id !== 'string' ||
+      !ID.test(account.id) ||
+      typeof account.username !== 'string' ||
+      !account.username ||
+      account.username.length > 255
+    )
+      throw new PinterestFailure('UNAVAILABLE', false);
+    const displayName =
+      typeof account.business_name === 'string' &&
+      account.business_name.trim() &&
+      account.business_name.length <= 255
+        ? account.business_name
+        : account.username;
+    const avatarUrl =
+      typeof account.profile_image === 'string' &&
+      validHttps(account.profile_image)
+        ? account.profile_image
+        : undefined;
+    return {
+      providerAccountId: account.id,
+      displayName,
+      accountHandle: account.username,
+      ...(avatarUrl ? { avatarUrl } : {}),
+      ...token,
+    };
+  }
+  async refresh(refreshToken: string) {
+    if (
+      typeof refreshToken !== 'string' ||
+      !refreshToken ||
+      refreshToken.length > 8192 ||
+      /\s/.test(refreshToken)
+    )
+      throw new PinterestFailure('INVALID_INPUT', false);
+    return this.token(
+      new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      }),
+    );
+  }
+  async listBoards(
+    accessToken: string,
+    options: { pageSize?: number; bookmark?: string },
+  ): Promise<{ items: PinterestBoard[]; bookmark: string | null }> {
+    if (
+      !options ||
+      (options.pageSize !== undefined &&
+        (!Number.isInteger(options.pageSize) ||
+          options.pageSize < 1 ||
+          options.pageSize > 250)) ||
+      (options.bookmark !== undefined &&
+        (typeof options.bookmark !== 'string' ||
+          !options.bookmark ||
+          options.bookmark.length > 4096))
+    )
+      throw new PinterestFailure('INVALID_INPUT', false);
+    const url = new URL(`${API}/boards`);
+    url.searchParams.set('page_size', String(options.pageSize ?? 25));
+    if (options.bookmark) url.searchParams.set('bookmark', options.bookmark);
+    const result = await this.request(url.toString(), {
+      method: 'GET',
+      headers: accessHeader(accessToken),
+    });
+    if (
+      !Array.isArray(result.items) ||
+      result.items.length > 250 ||
+      (result.bookmark !== null &&
+        result.bookmark !== undefined &&
+        (typeof result.bookmark !== 'string' || result.bookmark.length > 4096))
+    )
+      throw new PinterestFailure('UNAVAILABLE', false);
+    const items = result.items.map((entry: unknown): PinterestBoard => {
+      if (!entry || typeof entry !== 'object')
+        throw new PinterestFailure('UNAVAILABLE', false);
+      const board = entry as Record<string, unknown>;
+      if (
+        typeof board.id !== 'string' ||
+        !ID.test(board.id) ||
+        typeof board.name !== 'string' ||
+        !board.name ||
+        board.name.length > 1024 ||
+        (board.privacy !== undefined && typeof board.privacy !== 'string')
+      )
+        throw new PinterestFailure('UNAVAILABLE', false);
+      return {
+        id: board.id,
+        name: board.name,
+        ...(typeof board.privacy === 'string'
+          ? { privacy: board.privacy }
+          : {}),
+      };
+    });
+    return {
+      items,
+      bookmark: (result.bookmark as string | null | undefined) ?? null,
+    };
+  }
+  async publish(
+    input: PinterestPublication,
+  ): Promise<{ providerPostId: string; permalink: string }> {
+    if (
+      !input ||
+      typeof input.boardId !== 'string' ||
+      !ID.test(input.boardId) ||
+      typeof input.imageUrl !== 'string' ||
+      input.imageUrl.length > 8192 ||
+      !validHttps(input.imageUrl) ||
+      typeof input.description !== 'string' ||
+      input.description.length > 500 ||
+      (input.title !== undefined &&
+        (typeof input.title !== 'string' || input.title.length > 100)) ||
+      (input.link !== undefined &&
+        (typeof input.link !== 'string' ||
+          input.link.length > 8192 ||
+          !validHttps(input.link)))
+    )
+      throw new PinterestFailure('INVALID_INPUT', false);
+    const headers = accessHeader(input.accessToken);
+    const board = await this.request(
+      `${API}/boards/${encodeURIComponent(input.boardId)}`,
+      { method: 'GET', headers },
+    );
+    if (board.id !== input.boardId || board.is_ads_only === true)
+      throw new PinterestFailure('REJECTED', false);
+    const result = await this.request(
+      `${API}/pins`,
+      {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          board_id: input.boardId,
+          description: input.description,
+          ...(input.title === undefined ? {} : { title: input.title }),
+          ...(input.link === undefined ? {} : { link: input.link }),
+          media_source: {
+            source_type: 'image_url',
+            url: input.imageUrl,
+            is_standard: true,
+          },
+        }),
+      },
+      true,
+    );
+    if (
+      typeof result.id !== 'string' ||
+      !ID.test(result.id) ||
+      result.board_id !== input.boardId
+    )
+      throw new PinterestFailure('UNKNOWN_OUTCOME', false);
+    return {
+      providerPostId: result.id,
+      permalink: `https://www.pinterest.com/pin/${result.id}/`,
+    };
+  }
+}
