@@ -1,0 +1,256 @@
+import { BadRequestException } from '@nestjs/common';
+import { isUuid, parsePagination } from '../brands/brand-input.js';
+
+export const postStatuses = [
+  'DRAFT',
+  'PLANNED',
+  'GENERATING',
+  'IN_REVIEW',
+  'APPROVED',
+  'SCHEDULED',
+  'PUBLISHED',
+  'FAILED',
+  'ARCHIVED',
+] as const;
+const editableStatuses = ['DRAFT', 'IN_REVIEW', 'APPROVED', 'ARCHIVED'];
+const platforms = [
+  'INSTAGRAM',
+  'FACEBOOK',
+  'LINKEDIN',
+  'TIKTOK',
+  'X',
+  'PINTEREST',
+];
+export interface CreatePostInput {
+  brandId: string;
+  campaignId?: string;
+  platforms: string[];
+  postType: 'IMAGE' | 'TEXT';
+  format: 'SQUARE' | 'PORTRAIT' | 'LANDSCAPE';
+  brief: string;
+  scheduledAt?: Date;
+  referenceAssetIds: string[];
+}
+export interface UpdatePostInput {
+  postType?: 'IMAGE' | 'TEXT';
+  format?: 'SQUARE' | 'PORTRAIT' | 'LANDSCAPE';
+  title?: string | null;
+  caption?: string | null;
+  hashtags?: string[];
+  callToAction?: string | null;
+  scheduledAt?: Date | null;
+  status?: string;
+}
+export interface PostFilters {
+  brandId: string;
+  campaignId?: string;
+  status?: string;
+  from?: Date;
+  to?: Date;
+  cursor?: string;
+  limit: number;
+}
+function record(input: unknown): Record<string, unknown> {
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    throw new BadRequestException('Invalid post');
+  return input as Record<string, unknown>;
+}
+function requireUuid(input: unknown, name: string): string {
+  if (typeof input !== 'string' || !isUuid(input))
+    throw new BadRequestException(`Invalid ${name}`);
+  return input;
+}
+function dateTime(value: unknown): Date {
+  if (typeof value !== 'string')
+    throw new BadRequestException('Invalid date-time');
+  const match =
+    /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i.exec(
+      value,
+    );
+  if (!match) throw new BadRequestException('Invalid date-time');
+  const [, y, m, d] = match;
+  const date = new Date(`${y}-${m}-${d}T00:00:00Z`);
+  if (
+    !Number.isFinite(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== `${y}-${m}-${d}`
+  )
+    throw new BadRequestException('Invalid date-time');
+  const result = new Date(value);
+  if (!Number.isFinite(result.getTime()))
+    throw new BadRequestException('Invalid date-time');
+  return result;
+}
+function stringArray(value: unknown, name: string, nonempty = false): string[] {
+  if (
+    !Array.isArray(value) ||
+    (nonempty && !value.length) ||
+    value.length > 100 ||
+    value.some(
+      (item) => typeof item !== 'string' || !item.trim() || item.length > 200,
+    )
+  )
+    throw new BadRequestException(`Invalid ${name}`);
+  return value as string[];
+}
+export function parseCreatePost(input: unknown): CreatePostInput {
+  const data = record(input);
+  if (
+    Object.keys(data).some(
+      (key) =>
+        ![
+          'brandId',
+          'campaignId',
+          'platforms',
+          'postType',
+          'format',
+          'brief',
+          'scheduledAt',
+          'referenceAssetIds',
+        ].includes(key),
+    )
+  )
+    throw new BadRequestException('Invalid post');
+  const brandId = requireUuid(data.brandId, 'brandId');
+  const selected = stringArray(data.platforms, 'platforms', true);
+  if (
+    new Set(selected).size !== selected.length ||
+    selected.some((item) => !platforms.includes(item))
+  )
+    throw new BadRequestException('Invalid platforms');
+  if (
+    typeof data.postType !== 'string' ||
+    !['IMAGE', 'TEXT'].includes(data.postType) ||
+    typeof data.format !== 'string' ||
+    !['SQUARE', 'PORTRAIT', 'LANDSCAPE'].includes(data.format)
+  )
+    throw new BadRequestException('Invalid post type or format');
+  if (
+    typeof data.brief !== 'string' ||
+    data.brief.trim().length < 5 ||
+    data.brief.length > 5000
+  )
+    throw new BadRequestException('Invalid brief');
+  const references =
+    data.referenceAssetIds === undefined
+      ? []
+      : stringArray(data.referenceAssetIds, 'referenceAssetIds');
+  if (
+    new Set(references).size !== references.length ||
+    references.some((id) => !isUuid(id))
+  )
+    throw new BadRequestException('Invalid referenceAssetIds');
+  return {
+    brandId,
+    ...(data.campaignId === undefined
+      ? {}
+      : { campaignId: requireUuid(data.campaignId, 'campaignId') }),
+    platforms: selected,
+    postType: data.postType as CreatePostInput['postType'],
+    format: data.format as CreatePostInput['format'],
+    brief: data.brief,
+    ...(data.scheduledAt === undefined
+      ? {}
+      : { scheduledAt: dateTime(data.scheduledAt) }),
+    referenceAssetIds: references,
+  };
+}
+export function parseUpdatePost(input: unknown): UpdatePostInput {
+  const data = record(input),
+    keys = Object.keys(data);
+  if (
+    !keys.length ||
+    keys.some(
+      (key) =>
+        ![
+          'title',
+          'caption',
+          'hashtags',
+          'callToAction',
+          'scheduledAt',
+          'status',
+          'postType',
+          'format',
+        ].includes(key),
+    )
+  )
+    throw new BadRequestException('Invalid post update');
+  const result: UpdatePostInput = {};
+  if (data.postType !== undefined) {
+    if (
+      typeof data.postType !== 'string' ||
+      !['IMAGE', 'TEXT'].includes(data.postType)
+    )
+      throw new BadRequestException('Invalid post type');
+    result.postType = data.postType as UpdatePostInput['postType'];
+  }
+  if (data.format !== undefined) {
+    if (
+      typeof data.format !== 'string' ||
+      !['SQUARE', 'PORTRAIT', 'LANDSCAPE'].includes(data.format)
+    )
+      throw new BadRequestException('Invalid post format');
+    result.format = data.format as UpdatePostInput['format'];
+  }
+  for (const key of ['title', 'caption', 'callToAction'] as const) {
+    const value = data[key];
+    if (value !== undefined) {
+      if (value !== null && (typeof value !== 'string' || value.length > 10000))
+        throw new BadRequestException(`Invalid ${key}`);
+      result[key] = value as string | null;
+    }
+  }
+  if (data.hashtags !== undefined)
+    result.hashtags = stringArray(data.hashtags, 'hashtags');
+  if (data.status !== undefined) {
+    if (
+      typeof data.status !== 'string' ||
+      !editableStatuses.includes(data.status)
+    )
+      throw new BadRequestException('Invalid status');
+    result.status = data.status;
+  }
+  if (data.scheduledAt !== undefined)
+    result.scheduledAt =
+      data.scheduledAt === null ? null : dateTime(data.scheduledAt);
+  return result;
+}
+export function parsePostFilters(input: Record<string, unknown>): PostFilters {
+  if (
+    Object.keys(input).some(
+      (key) =>
+        ![
+          'brandId',
+          'campaignId',
+          'status',
+          'from',
+          'to',
+          'cursor',
+          'limit',
+        ].includes(key),
+    )
+  )
+    throw new BadRequestException('Invalid post filters');
+  const brandId = requireUuid(input.brandId, 'brandId');
+  const campaignId =
+    input.campaignId === undefined
+      ? undefined
+      : requireUuid(input.campaignId, 'campaignId');
+  if (
+    input.status !== undefined &&
+    (typeof input.status !== 'string' ||
+      !postStatuses.includes(input.status as (typeof postStatuses)[number]))
+  )
+    throw new BadRequestException('Invalid status');
+  const from = input.from === undefined ? undefined : dateTime(input.from),
+    to = input.to === undefined ? undefined : dateTime(input.to);
+  if (from && to && from >= to)
+    throw new BadRequestException('Invalid date range');
+  return {
+    brandId,
+    campaignId,
+    status: input.status as string | undefined,
+    from,
+    to,
+    ...parsePagination(input.cursor, input.limit),
+  };
+}
