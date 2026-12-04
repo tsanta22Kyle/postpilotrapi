@@ -1,0 +1,283 @@
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  ListObjectVersionsCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const variants = ['original', 'thumbnail', 'small', 'medium', 'large'] as const;
+export type AssetObjectVariant = (typeof variants)[number];
+export interface AssetObjectRef {
+  brandId: string;
+  assetId: string;
+  variant: AssetObjectVariant;
+}
+export interface B2StorageConfig {
+  endpoint: string;
+  region: string;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+}
+
+/** Object references must come from an authorized database record, never a client path. */
+export function assetObjectKey(ref: AssetObjectRef): string {
+  if (
+    !ref ||
+    typeof ref.brandId !== 'string' ||
+    !UUID.test(ref.brandId) ||
+    typeof ref.assetId !== 'string' ||
+    !UUID.test(ref.assetId) ||
+    !variants.includes(ref.variant)
+  )
+    throw new Error('Invalid asset object reference');
+  return `brands/${ref.brandId.toLowerCase()}/assets/${ref.assetId.toLowerCase()}/${ref.variant}`;
+}
+
+function validateExpiry(seconds: number): void {
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600)
+    throw new Error('Invalid signed URL lifetime');
+}
+function validateVersion(versionId: string): void {
+  if (
+    typeof versionId !== 'string' ||
+    !versionId ||
+    versionId.length > 1024 ||
+    Array.from(versionId).some((character) => {
+      const code = character.charCodeAt(0);
+      return code < 32 || code === 127;
+    })
+  )
+    throw new Error('Invalid object version');
+}
+
+export class B2Storage {
+  constructor(
+    private readonly client: S3Client,
+    private readonly bucket: string,
+    private readonly sign: typeof getSignedUrl = getSignedUrl,
+  ) {
+    if (typeof bucket !== 'string' || !bucket.trim())
+      throw new Error('Invalid storage bucket');
+  }
+
+  static create(config: B2StorageConfig): B2Storage {
+    let endpoint: URL;
+    try {
+      endpoint = new URL(config.endpoint);
+    } catch {
+      throw new Error('Invalid B2 endpoint');
+    }
+    if (
+      endpoint.protocol !== 'https:' ||
+      endpoint.username ||
+      endpoint.password ||
+      endpoint.search ||
+      endpoint.hash ||
+      !config.region ||
+      !config.accessKeyId ||
+      !config.secretAccessKey
+    )
+      throw new Error('Invalid B2 configuration');
+    const client = new S3Client({
+      endpoint: endpoint.toString(),
+      region: config.region,
+      forcePathStyle: true,
+      credentials: {
+        accessKeyId: config.accessKeyId,
+        secretAccessKey: config.secretAccessKey,
+      },
+    });
+    return new B2Storage(client, config.bucket);
+  }
+
+  async createUpload(ref: AssetObjectRef, mimeType: string, expiresIn = 300) {
+    const key = assetObjectKey(ref);
+    validateExpiry(expiresIn);
+    if (
+      typeof mimeType !== 'string' ||
+      mimeType.length > 255 ||
+      !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(mimeType)
+    )
+      throw new Error('Invalid MIME type');
+    const command = new PutObjectCommand({
+      Bucket: this.bucket,
+      Key: key,
+      ContentType: mimeType,
+    });
+    const url = await this.sign(this.client, command, {
+      expiresIn,
+      signableHeaders: new Set(['content-type']),
+    });
+    return {
+      url,
+      method: 'PUT' as const,
+      headers: { 'content-type': mimeType },
+      expiresIn,
+    };
+  }
+
+  async createReadUrl(
+    ref: AssetObjectRef,
+    versionId: string,
+    expiresIn = 300,
+  ): Promise<string> {
+    const key = assetObjectKey(ref);
+    validateExpiry(expiresIn);
+    validateVersion(versionId);
+    return this.sign(
+      this.client,
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        VersionId: versionId,
+      }),
+      { expiresIn },
+    );
+  }
+
+  /** Internal consumer: inspect length and enforce a bounded read before processing. */
+  async openRead(ref: AssetObjectRef, versionId: string, signal?: AbortSignal) {
+    const key = assetObjectKey(ref);
+    validateVersion(versionId);
+    return this.client.send(
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        VersionId: versionId,
+      }),
+      { abortSignal: signal },
+    );
+  }
+
+  async putDerivative(
+    ref: AssetObjectRef,
+    data: Buffer,
+    mimeType: string,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    const key = assetObjectKey(ref);
+    if (
+      ref.variant === 'original' ||
+      !Buffer.isBuffer(data) ||
+      !data.length ||
+      data.length > 20 * 1024 * 1024 ||
+      mimeType !== 'image/webp'
+    )
+      throw new Error('Invalid derivative');
+    const result = await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        ContentType: mimeType,
+        Body: data,
+      }),
+      { abortSignal: signal },
+    );
+    if (!result.VersionId)
+      throw new Error('Storage did not return a derivative version');
+    validateVersion(result.VersionId);
+    return result.VersionId;
+  }
+
+  async head(ref: AssetObjectRef): Promise<{
+    sizeBytes: number | undefined;
+    mimeType: string | undefined;
+    etag: string | undefined;
+    versionId: string | undefined;
+  } | null> {
+    try {
+      const result = await this.client.send(
+        new HeadObjectCommand({
+          Bucket: this.bucket,
+          Key: assetObjectKey(ref),
+        }),
+      );
+      return {
+        sizeBytes: result.ContentLength,
+        mimeType: result.ContentType,
+        etag: result.ETag,
+        versionId: result.VersionId,
+      };
+    } catch (error) {
+      if (
+        error &&
+        typeof error === 'object' &&
+        '$metadata' in error &&
+        (error as { $metadata?: { httpStatusCode?: number } }).$metadata
+          ?.httpStatusCode === 404
+      )
+        return null;
+      throw error;
+    }
+  }
+
+  /** The caller must block further upload/finalization and retry cleanup after presigned PUT expiry. */
+  async deleteAllVersions(
+    ref: AssetObjectRef,
+    signal?: AbortSignal,
+    checkpoint?: () => Promise<void>,
+  ): Promise<void> {
+    const key = assetObjectKey(ref);
+    let keyMarker: string | undefined;
+    let versionIdMarker: string | undefined;
+    const versions = new Set<string>();
+    let hasMore = true;
+    while (hasMore) {
+      await checkpoint?.();
+      const page = await this.client.send(
+        new ListObjectVersionsCommand({
+          Bucket: this.bucket,
+          Prefix: key,
+          KeyMarker: keyMarker,
+          VersionIdMarker: versionIdMarker,
+        }),
+        { abortSignal: signal },
+      );
+      for (const item of [
+        ...(page.Versions ?? []),
+        ...(page.DeleteMarkers ?? []),
+      ]) {
+        if (item.Key !== key) continue;
+        if (!item.VersionId)
+          throw new Error('Storage returned an object without a version ID');
+        versions.add(item.VersionId);
+      }
+      if (!page.IsTruncated) {
+        hasMore = false;
+        continue;
+      }
+      if (
+        !page.NextKeyMarker ||
+        !page.NextVersionIdMarker ||
+        (page.NextKeyMarker === keyMarker &&
+          page.NextVersionIdMarker === versionIdMarker)
+      )
+        throw new Error('Invalid storage pagination');
+      keyMarker = page.NextKeyMarker;
+      versionIdMarker = page.NextVersionIdMarker;
+    }
+    for (const versionId of versions) {
+      await checkpoint?.();
+      await this.client.send(
+        new DeleteObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+          VersionId: versionId,
+        }),
+        { abortSignal: signal },
+      );
+    }
+  }
+
+  close(): void {
+    this.client.destroy();
+  }
+  onApplicationShutdown(): void {
+    this.close();
+  }
+}
