@@ -1,0 +1,320 @@
+import type {
+  ProviderIdentity,
+  SocialProvider,
+} from '../social-accounts/social-provider.js';
+
+export type InstagramFailureCode =
+  | 'INVALID_INPUT'
+  | 'ACCOUNT_SELECTION_REQUIRED'
+  | 'UNAUTHORIZED'
+  | 'RATE_LIMITED'
+  | 'REJECTED'
+  | 'UNAVAILABLE'
+  | 'UNKNOWN_OUTCOME'
+  | 'NOT_READY'
+  | 'ALREADY_PUBLISHED';
+export class InstagramFailure extends Error {
+  constructor(
+    readonly code: InstagramFailureCode,
+    readonly retryable = false,
+  ) {
+    super(`Instagram ${code}`);
+  }
+}
+export interface InstagramConfig {
+  appId: string;
+  appSecret: string;
+  apiVersion: string;
+  imageHosts: string[];
+}
+type Credentials = { accountId: string; accessToken: string };
+type Container = Credentials & { containerId: string };
+const scopes = [
+  'pages_show_list',
+  'pages_read_engagement',
+  'instagram_basic',
+  'instagram_content_publish',
+];
+const validId = (id: string) => /^\d{1,64}$/.test(id);
+
+/** Isolated adapter: callers must persist container IDs before attempting publication. */
+export class InstagramAdapter implements SocialProvider {
+  constructor(
+    private readonly config: InstagramConfig,
+    private readonly fetcher: typeof fetch = fetch,
+  ) {
+    if (
+      !validId(config.appId) ||
+      !config.appSecret ||
+      !/^v\d{1,2}\.\d{1,2}$/.test(config.apiVersion) ||
+      !config.imageHosts.length ||
+      config.imageHosts.some((host) => !/^[a-z0-9.-]+$/.test(host))
+    )
+      throw new Error('Invalid Instagram configuration');
+  }
+  private graph(path: string): string {
+    return `https://graph.facebook.com/${this.config.apiVersion}/${path}`;
+  }
+  async authorizationUrl(input: {
+    state: string;
+    codeChallenge: string;
+    callbackUrl: string;
+  }): Promise<string> {
+    const url = new URL(
+      `https://www.facebook.com/${this.config.apiVersion}/dialog/oauth`,
+    );
+    url.search = new URLSearchParams({
+      client_id: this.config.appId,
+      redirect_uri: input.callbackUrl,
+      response_type: 'code',
+      state: input.state,
+      scope: scopes.join(','),
+      code_challenge: input.codeChallenge,
+      code_challenge_method: 'S256',
+    }).toString();
+    return url.toString();
+  }
+  async exchange(): Promise<ProviderIdentity> {
+    throw new InstagramFailure('ACCOUNT_SELECTION_REQUIRED');
+  }
+  /** Blocked until outbound telemetry cannot capture the client secret in Meta's documented GET URL. */
+  async beginPageSelection(_input: {
+    code: string;
+    codeVerifier: string;
+    callbackUrl: string;
+  }): Promise<{ pendingToken: string; permissions: string[] }> {
+    throw new InstagramFailure('UNAVAILABLE');
+  }
+  private async grantedPermissions(token: string): Promise<string[]> {
+    const result = await this.request('me/permissions', token);
+    if (!Array.isArray(result.data)) throw new InstagramFailure('REJECTED');
+    const permissions: string[] = result.data
+      .filter(
+        (entry: unknown) =>
+          entry &&
+          typeof entry === 'object' &&
+          (entry as { status?: unknown }).status === 'granted' &&
+          typeof (entry as { permission?: unknown }).permission === 'string',
+      )
+      .map((entry: { permission: string }) => entry.permission);
+    if (!scopes.every((scope) => permissions.includes(scope)))
+      throw new InstagramFailure('UNAUTHORIZED');
+    return permissions;
+  }
+  async listPages(token: string): Promise<Array<{ id: string; name: string }>> {
+    const result: Array<{ id: string; name: string }> = [];
+    const seen = new Set<string>();
+    let after: string | undefined;
+    for (let index = 0; index < 10; index++) {
+      const params = new URLSearchParams({
+        fields: 'id,name,tasks,instagram_business_account',
+        limit: '100',
+      });
+      if (after) params.set('after', after);
+      const page = await this.request(`me/accounts?${params}`, token);
+      if (!Array.isArray(page.data)) throw new InstagramFailure('REJECTED');
+      for (const entry of page.data) {
+        if (!entry || typeof entry !== 'object')
+          throw new InstagramFailure('REJECTED');
+        const item = entry as {
+          id?: unknown;
+          name?: unknown;
+          tasks?: unknown;
+          instagram_business_account?: { id?: unknown };
+        };
+        if (
+          typeof item.id !== 'string' ||
+          !validId(item.id) ||
+          typeof item.name !== 'string' ||
+          !item.name ||
+          item.name.length > 200 ||
+          !Array.isArray(item.tasks)
+        )
+          throw new InstagramFailure('REJECTED');
+        if (
+          item.instagram_business_account &&
+          typeof item.instagram_business_account.id === 'string' &&
+          validId(item.instagram_business_account.id) &&
+          item.tasks.some(
+            (task: unknown) => task === 'MANAGE' || task === 'CREATE_CONTENT',
+          ) &&
+          !seen.has(item.id)
+        ) {
+          seen.add(item.id);
+          result.push({ id: item.id, name: item.name });
+        }
+      }
+      const paging = page.paging as
+        { next?: unknown; cursors?: { after?: unknown } } | undefined;
+      if (!paging?.next) return result;
+      const cursor = paging.cursors?.after;
+      if (
+        typeof cursor !== 'string' ||
+        !cursor ||
+        cursor.length > 2048 ||
+        cursor === after
+      )
+        throw new InstagramFailure('REJECTED');
+      after = cursor;
+    }
+    throw new InstagramFailure('REJECTED');
+  }
+  async selectPage(
+    token: string,
+    pageId: string,
+    permissions: string[],
+  ): Promise<ProviderIdentity> {
+    if (
+      !validId(pageId) ||
+      !Array.isArray(permissions) ||
+      !scopes.every((scope) => permissions.includes(scope))
+    )
+      throw new InstagramFailure('INVALID_INPUT');
+    const current = await this.grantedPermissions(token);
+    // Re-enumerate with the original user token: a direct page lookup alone does not establish membership.
+    const pages = await this.listPages(token);
+    const selected = pages.find((page) => page.id === pageId);
+    if (!selected) throw new InstagramFailure('UNAUTHORIZED');
+    const page = await this.request(
+      `${pageId}?fields=id,name,tasks,instagram_business_account`,
+      token,
+    );
+    const account = page.instagram_business_account as
+      { id?: unknown } | undefined;
+    if (
+      page.id !== pageId ||
+      !Array.isArray(page.tasks) ||
+      !page.tasks.some(
+        (task: unknown) => task === 'MANAGE' || task === 'CREATE_CONTENT',
+      ) ||
+      !account ||
+      typeof account.id !== 'string' ||
+      !validId(account.id)
+    )
+      throw new InstagramFailure('UNAUTHORIZED');
+    return {
+      providerAccountId: account.id,
+      displayName: selected.name,
+      accessToken: token,
+      permissions: current,
+    };
+  }
+  private async request(
+    path: string,
+    token: string,
+    body?: URLSearchParams,
+    mutating = false,
+  ): Promise<Record<string, unknown>> {
+    if (!token || /[\r\n]/.test(token))
+      throw new InstagramFailure('INVALID_INPUT');
+    let response: Response;
+    try {
+      response = await this.fetcher(this.graph(path), {
+        method: body ? 'POST' : 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(body
+            ? { 'Content-Type': 'application/x-www-form-urlencoded' }
+            : {}),
+        },
+        body,
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      throw new InstagramFailure(
+        mutating ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !mutating,
+      );
+    }
+    if (response.status === 401 || response.status === 403)
+      throw new InstagramFailure('UNAUTHORIZED');
+    if (response.status === 429)
+      throw new InstagramFailure('RATE_LIMITED', true);
+    if (response.status >= 500)
+      throw new InstagramFailure(
+        mutating ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !mutating,
+      );
+    if (!response.ok) throw new InstagramFailure('REJECTED');
+    try {
+      const value: unknown = await response.json();
+      if (!value || typeof value !== 'object' || Array.isArray(value))
+        throw new Error();
+      return value as Record<string, unknown>;
+    } catch {
+      throw new InstagramFailure(
+        mutating ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !mutating,
+      );
+    }
+  }
+  async createContainer(
+    input: Credentials & { imageUrl: string; caption: string },
+  ): Promise<string> {
+    if (
+      !validId(input.accountId) ||
+      input.imageUrl.length > 8192 ||
+      input.caption.length > 2200
+    )
+      throw new InstagramFailure('INVALID_INPUT');
+    let url: URL;
+    try {
+      url = new URL(input.imageUrl);
+    } catch {
+      throw new InstagramFailure('INVALID_INPUT');
+    }
+    if (
+      url.protocol !== 'https:' ||
+      url.username ||
+      url.password ||
+      url.port ||
+      url.hash ||
+      !this.config.imageHosts.includes(url.hostname)
+    )
+      throw new InstagramFailure('INVALID_INPUT');
+    const result = await this.request(
+      `${input.accountId}/media`,
+      input.accessToken,
+      new URLSearchParams({
+        image_url: input.imageUrl,
+        caption: input.caption,
+      }),
+      true,
+    );
+    if (typeof result.id !== 'string' || !validId(result.id))
+      throw new InstagramFailure('UNKNOWN_OUTCOME');
+    return result.id;
+  }
+  async getContainerStatus(input: Container): Promise<string> {
+    if (!validId(input.accountId) || !validId(input.containerId))
+      throw new InstagramFailure('INVALID_INPUT');
+    const result = await this.request(
+      `${input.containerId}?fields=status_code`,
+      input.accessToken,
+    );
+    if (
+      typeof result.status_code !== 'string' ||
+      !['IN_PROGRESS', 'FINISHED', 'ERROR', 'EXPIRED', 'PUBLISHED'].includes(
+        result.status_code,
+      )
+    )
+      throw new InstagramFailure('UNAVAILABLE', true);
+    return result.status_code;
+  }
+  async publishContainer(input: Container): Promise<string> {
+    const status = await this.getContainerStatus(input);
+    if (status === 'IN_PROGRESS') throw new InstagramFailure('NOT_READY', true);
+    if (status === 'PUBLISHED') throw new InstagramFailure('ALREADY_PUBLISHED');
+    if (status !== 'FINISHED') throw new InstagramFailure('REJECTED');
+    const result = await this.request(
+      `${input.accountId}/media_publish`,
+      input.accessToken,
+      new URLSearchParams({ creation_id: input.containerId }),
+      true,
+    );
+    if (typeof result.id !== 'string' || !validId(result.id))
+      throw new InstagramFailure('UNKNOWN_OUTCOME');
+    return result.id;
+  }
+}
