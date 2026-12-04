@@ -22,5 +22,32 @@ export function validateEnvironment(env: Record<string, unknown>) {
     throw new Error(
       'OBSERVE_APP_KEY and OBSERVE_APP_SECRET must be configured together',
     );
+  try {
+    if (typeof env.SUPABASE_JWT_ISSUER !== 'string') throw new Error();
+    const issuer = new URL(env.SUPABASE_JWT_ISSUER);
+    if (
+      issuer.protocol !== 'https:' ||
+      issuer.username ||
+      issuer.password ||
+      issuer.search ||
+      issuer.hash ||
+      issuer.pathname.endsWith('/')
+    )
+      throw new Error();
+  } catch {
+    throw new Error(
+      'SUPABASE_JWT_ISSUER must be a valid HTTPS URL without a trailing slash',
+    );
+  }
+  if (
+    typeof env.SUPABASE_JWT_AUDIENCE !== 'string' ||
+    !env.SUPABASE_JWT_AUDIENCE.trim()
+  )
+    throw new Error('SUPABASE_JWT_AUDIENCE is required');
+  if (
+    typeof env.SUPABASE_WEBHOOK_SECRET !== 'string' ||
+    Buffer.byteLength(env.SUPABASE_WEBHOOK_SECRET, 'utf8') < 32
+  )
+    throw new Error('SUPABASE_WEBHOOK_SECRET must contain at least 32 bytes');
   return { ...env, DATABASE_URL: databaseUrl, PORT: port };
 }

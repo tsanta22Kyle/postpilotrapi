@@ -6,3 +6,339 @@ model MigrationProbe {
   id   Int    @id @default(autoincrement())
   note String
 }
+
+model BusinessUser {
+  id Uuid @id @onCreate(uuid())
+  subject Uuid @unique
+  email String
+  displayName String
+  avatarUrl String?
+  locale String @default("fr-FR")
+  timezone String @default("Indian/Antananarivo")
+  role String @default("USER")
+  eventVersion BigInt @default(0)
+  deleted Boolean @default(false)
+  createdAt DateTime @default(now())
+  memberships BrandMembership[]
+}
+
+model IdentityEvent {
+  id Uuid @id
+  receivedAt DateTime @default(now())
+}
+
+model DurableJob {
+  id Uuid @id
+  queue String
+  operation String
+  recordId Uuid
+  runAt DateTime
+  status String @default("PENDING")
+  leaseToken Uuid?
+  leaseExpiresAt DateTime?
+  fence BigInt @default(0)
+  attemptCount Int @default(0)
+  maxAttempts Int @default(5)
+  errorCode String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+  @@index([status, runAt])
+}
+
+model Brand {
+  id Uuid @id @onCreate(uuid())
+  name String
+  description String?
+  websiteUrl String?
+  industry String?
+  defaultLanguage String @default("fr")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+  archivedAt DateTime?
+  memberships BrandMembership[]
+  context BrandContext?
+  kit BrandKit?
+  campaigns Campaign[]
+  socialAccounts SocialAccount[]
+  oauthStates SocialOAuthState[]
+  pageSelections SocialPageSelection[]
+  assets Asset[]
+  posts Post[]
+  generations Generation[]
+}
+
+model BrandMembership {
+  id Uuid @id @onCreate(uuid())
+  brandId Uuid
+  userId Uuid
+  role String @default("OWNER")
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+  brand Brand @relation(fields: [brandId], references: [id])
+  user BusinessUser @relation(fields: [userId], references: [id])
+  @@unique([brandId, userId])
+  @@index([brandId], unique: true, where: sql`("role" = 'OWNER' AND "revokedAt" IS NULL)`, name: "brand_one_active_owner")
+}
+
+model BrandContext {
+  brandId Uuid @id
+  businessSummary String?
+  products Json
+  services Json
+  audience Json
+  toneOfVoice Json
+  keyMessages Json
+  avoidedTopics Json
+  competitors Json
+  objectives Json
+  sourceNotes String?
+  updatedAt DateTime @default(now())
+  brand Brand @relation(fields: [brandId], references: [id])
+}
+
+model BrandKit {
+  brandId Uuid @id
+  logoAssetId Uuid?
+  colors Json
+  fonts Json
+  visualGuidelines Json
+  updatedAt DateTime @default(now())
+  brand Brand @relation(fields: [brandId], references: [id])
+  logoAsset Asset? @relation(fields: [logoAssetId], references: [id])
+}
+
+model Campaign {
+  id Uuid @id @onCreate(uuid())
+  brandId Uuid
+  name String
+  objective String
+  brief String?
+  targetAudience Json
+  platforms Json
+  startDate Date?
+  endDate Date?
+  postsTarget Int?
+  status String @default("DRAFT")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+  brand Brand @relation(fields: [brandId], references: [id])
+  posts Post[]
+  planning Planning?
+  @@index([brandId, id])
+}
+
+model Planning {
+  id Uuid @id @onCreate(uuid())
+  campaignId Uuid @unique
+  status String @default("DRAFT")
+  items Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+  approvedAt DateTime?
+  campaign Campaign @relation(fields: [campaignId], references: [id])
+  posts Post[]
+}
+
+model SocialOAuthState {
+  stateHash String @id
+  brandId Uuid
+  subject Uuid
+  platform String
+  redirectUri String
+  verifierEncrypted String
+  expiresAt DateTime
+  usedAt DateTime?
+  createdAt DateTime @default(now())
+  brand Brand @relation(fields: [brandId], references: [id])
+  @@index([expiresAt])
+}
+
+model SocialPageSelection {
+  selectionHash String @id
+  brandId Uuid
+  subject Uuid
+  tokenEncrypted String
+  permissions Json
+  expiresAt DateTime
+  usedAt DateTime?
+  createdAt DateTime @default(now())
+  brand Brand @relation(fields: [brandId], references: [id])
+  @@index([expiresAt])
+}
+
+model SocialAccount {
+  id Uuid @id @onCreate(uuid())
+  brandId Uuid
+  platform String
+  providerAccountId String
+  displayName String
+  accountHandle String?
+  avatarUrl String?
+  status String @default("CONNECTED")
+  permissions Json
+  tokenEncrypted String?
+  refreshEncrypted String?
+  expiresAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+  brand Brand @relation(fields: [brandId], references: [id])
+  publications Publication[]
+  @@unique([brandId, platform, providerAccountId])
+  @@index([brandId])
+}
+
+model Asset {
+  id Uuid @id @onCreate(uuid())
+  brandId Uuid
+  type String
+  filename String
+  mimeType String
+  sizeBytes BigInt
+  status String @default("UPLOADING")
+  uploadExpiresAt DateTime
+  originalVersionId String?
+  width Int?
+  height Int?
+  tags Json
+  processingJobId Uuid
+  processingRunAt DateTime
+  cleanupJobId Uuid?
+  cleanupRunAt DateTime?
+  processingError String?
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+  brand Brand @relation(fields: [brandId], references: [id])
+  variants AssetVariant[]
+  brandKits BrandKit[]
+  postAssets PostAsset[]
+  @@index([brandId, id])
+}
+
+model Post {
+  id Uuid @id @onCreate(uuid())
+  brandId Uuid
+  campaignId Uuid?
+  planningId Uuid?
+  topic String?
+  angle String?
+  objective String?
+  contentType String?
+  brief String?
+  title String?
+  caption String?
+  hashtags Json
+  callToAction String?
+  platforms Json
+  postType String?
+  format String?
+  plannedAt DateTime?
+  status String @default("DRAFT")
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+  brand Brand @relation(fields: [brandId], references: [id])
+  campaign Campaign? @relation(fields: [campaignId], references: [id])
+  planning Planning? @relation(fields: [planningId], references: [id])
+  assets PostAsset[]
+  design DesignDocument?
+  generations Generation[]
+  publications Publication[]
+  @@index([brandId, id])
+  @@index([brandId, plannedAt])
+}
+
+model DesignDocument {
+  id Uuid @id @onCreate(uuid())
+  postId Uuid @unique
+  currentVersion Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+  post Post @relation(fields: [postId], references: [id])
+  versions DesignVersion[]
+}
+
+model DesignVersion {
+  id Uuid @id @onCreate(uuid())
+  documentId Uuid
+  version Int
+  width Int
+  height Int
+  background Json
+  layers Json
+  createdAt DateTime @default(now())
+  document DesignDocument @relation(fields: [documentId], references: [id])
+  @@unique([documentId, version])
+}
+
+model PostAsset {
+  id Uuid @id @onCreate(uuid())
+  postId Uuid
+  assetId Uuid
+  role String @default("REFERENCE")
+  sortOrder Int?
+  createdAt DateTime @default(now())
+  post Post @relation(fields: [postId], references: [id])
+  asset Asset @relation(fields: [assetId], references: [id])
+  @@unique([postId, assetId, role])
+}
+
+model AssetVariant {
+  id Uuid @id @onCreate(uuid())
+  assetId Uuid
+  variant String
+  versionId String
+  mimeType String
+  sizeBytes BigInt
+  width Int
+  height Int
+  asset Asset @relation(fields: [assetId], references: [id])
+  @@unique([assetId, variant])
+}
+
+model Publication {
+  id Uuid @id @onCreate(uuid())
+  postId Uuid
+  socialAccountId Uuid
+  status String @default("SCHEDULED")
+  scheduledAt DateTime
+  publishedAt DateTime?
+  permalink String?
+  providerPostId String?
+  errorCode String?
+  destinationOptions Json?
+  contentSnapshot Json?
+  captionOverride String?
+  retryOfPublicationId Uuid?
+  jobId Uuid @unique
+  effectStartedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+  post Post @relation(fields: [postId], references: [id])
+  socialAccount SocialAccount @relation(fields: [socialAccountId], references: [id])
+  @@index([postId, id])
+  @@index([socialAccountId, id])
+  @@index([status, scheduledAt])
+}
+
+model Generation {
+  id Uuid @id @onCreate(uuid())
+  brandId Uuid
+  postId Uuid?
+  jobId Uuid @unique
+  scope String
+  inputSnapshot Json?
+  effectStartedAt DateTime?
+  status String @default("QUEUED")
+  progress Int @default(0)
+  currentStage String?
+  stages Json
+  resultPost Json?
+  error Json?
+  createdAt DateTime @default(now())
+  startedAt DateTime?
+  completedAt DateTime?
+  brand Brand @relation(fields: [brandId], references: [id])
+  post Post? @relation(fields: [postId], references: [id])
+  @@index([brandId, id])
+}
