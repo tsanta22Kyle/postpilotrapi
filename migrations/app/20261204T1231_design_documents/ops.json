@@ -1,0 +1,334 @@
+[
+  {
+    "id": "table.DesignDocument",
+    "label": "Create table \"DesignDocument\"",
+    "summary": "Creates table \"DesignDocument\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "DesignDocument"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"DesignDocument\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"DesignDocument\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"DesignDocument\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"DesignDocument\"",
+        "sql": "CREATE TABLE \"public\".\"DesignDocument\" (\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"currentVersion\" int4 DEFAULT 0 NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"postId\" uuid NOT NULL,\n  \"updatedAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"DesignDocument\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": ["\"public\".\"DesignDocument\"", "r", "p"],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"DesignDocument\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.DesignVersion",
+    "label": "Create table \"DesignVersion\"",
+    "summary": "Creates table \"DesignVersion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "DesignVersion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"DesignVersion\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"DesignVersion\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"DesignVersion\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"DesignVersion\"",
+        "sql": "CREATE TABLE \"public\".\"DesignVersion\" (\n  \"background\" json NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"documentId\" uuid NOT NULL,\n  \"height\" int4 NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"layers\" json NOT NULL,\n  \"version\" int4 NOT NULL,\n  \"width\" int4 NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"DesignVersion\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": ["\"public\".\"DesignVersion\"", "r", "p"],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"DesignVersion\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.DesignDocument.DesignDocument_postId_key",
+    "label": "Add unique constraint on \"DesignDocument\" (postId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "DesignDocument_postId_key",
+        "table": "DesignDocument"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"DesignDocument_postId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "DesignDocument_postId_key",
+          "public",
+          "\"public\".\"DesignDocument\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"DesignDocument_postId_key\" on \"DesignDocument\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"DesignDocument_postId_key\"",
+        "sql": "ALTER TABLE \"public\".\"DesignDocument\" ADD CONSTRAINT \"DesignDocument_postId_key\" UNIQUE (\"postId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"DesignDocument_postId_key\" exists on (postId)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "DesignDocument_postId_key",
+          "public",
+          "\"public\".\"DesignDocument\"",
+          "u",
+          "[\"postId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.DesignVersion.DesignVersion_documentId_version_key",
+    "label": "Add unique constraint on \"DesignVersion\" (documentId, version)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "DesignVersion_documentId_version_key",
+        "table": "DesignVersion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"DesignVersion_documentId_version_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "DesignVersion_documentId_version_key",
+          "public",
+          "\"public\".\"DesignVersion\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"DesignVersion_documentId_version_key\" on \"DesignVersion\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"DesignVersion_documentId_version_key\"",
+        "sql": "ALTER TABLE \"public\".\"DesignVersion\" ADD CONSTRAINT \"DesignVersion_documentId_version_key\" UNIQUE (\"documentId\", \"version\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"DesignVersion_documentId_version_key\" exists on (documentId, version)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "DesignVersion_documentId_version_key",
+          "public",
+          "\"public\".\"DesignVersion\"",
+          "u",
+          "[\"documentId\",\"version\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.DesignVersion.DesignVersion_documentId_idx_825ef746",
+    "label": "Create index \"DesignVersion_documentId_idx_825ef746\" on \"DesignVersion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "DesignVersion_documentId_idx_825ef746",
+        "table": "DesignVersion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"DesignVersion_documentId_idx_825ef746\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"DesignVersion_documentId_idx_825ef746\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"DesignVersion_documentId_idx_825ef746\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"DesignVersion_documentId_idx_825ef746\"",
+        "sql": "CREATE INDEX \"DesignVersion_documentId_idx_825ef746\" ON \"public\".\"DesignVersion\" (\"documentId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"DesignVersion_documentId_idx_825ef746\" exists on \"DesignVersion\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"DesignVersion_documentId_idx_825ef746\"",
+          "i",
+          "I",
+          "\"public\".\"DesignVersion\"",
+          "btree",
+          "[\"documentId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.DesignDocument.DesignDocument_postId_fkey",
+    "label": "Add foreign key \"DesignDocument_postId_fkey\" on \"DesignDocument\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "DesignDocument_postId_fkey",
+        "table": "DesignDocument"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"DesignDocument_postId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "DesignDocument_postId_fkey",
+          "public",
+          "\"public\".\"DesignDocument\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"DesignDocument_postId_fkey\" on \"DesignDocument\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"DesignDocument_postId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"DesignDocument\"\nADD CONSTRAINT \"DesignDocument_postId_fkey\"\nFOREIGN KEY (\"postId\")\nREFERENCES \"public\".\"Post\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"DesignDocument_postId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "DesignDocument_postId_fkey",
+          "public",
+          "\"public\".\"DesignDocument\"",
+          "f",
+          "[\"postId\"]",
+          "\"public\".\"Post\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.DesignVersion.DesignVersion_documentId_fkey",
+    "label": "Add foreign key \"DesignVersion_documentId_fkey\" on \"DesignVersion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "DesignVersion_documentId_fkey",
+        "table": "DesignVersion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"DesignVersion_documentId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "DesignVersion_documentId_fkey",
+          "public",
+          "\"public\".\"DesignVersion\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"DesignVersion_documentId_fkey\" on \"DesignVersion\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"DesignVersion_documentId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"DesignVersion\"\nADD CONSTRAINT \"DesignVersion_documentId_fkey\"\nFOREIGN KEY (\"documentId\")\nREFERENCES \"public\".\"DesignDocument\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"DesignVersion_documentId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "DesignVersion_documentId_fkey",
+          "public",
+          "\"public\".\"DesignVersion\"",
+          "f",
+          "[\"documentId\"]",
+          "\"public\".\"DesignDocument\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  }
+]
