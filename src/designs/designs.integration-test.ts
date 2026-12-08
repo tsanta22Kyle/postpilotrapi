@@ -1,22 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { AccountService } from '../account/account.service.js';
+import { AccountRepository } from '../account/account.repository.js';
 import { AssetsService } from '../assets/assets.service.js';
+import { AssetsRepository } from '../assets/assets.repository.js';
 import { BrandsService } from '../brands/brands.service.js';
+import { BrandsRepository } from '../brands/brands.repository.js';
 import { DatabaseService } from '../core/database.service.js';
 import { PostsService } from '../posts/posts.service.js';
+import { PostsRepository } from '../posts/posts.repository.js';
 import { parseCreatePost, parseUpdatePost } from '../posts/post-input.js';
 import { parseDesignInput } from './design-input.js';
 import { DesignsService } from './designs.service.js';
+import { DesignsRepository } from './designs.repository.js';
 
 const url = process.env.IDENTITY_TEST_DATABASE_URL;
 describe.skipIf(!url)('design documents on PostgreSQL', () => {
   it('stores immutable versions, validates references and rejects stale concurrent saves', async () => {
     const db = new DatabaseService({ getOrThrow: () => url } as never);
-    const accounts = new AccountService(db),
-      brands = new BrandsService(db),
-      posts = new PostsService(db, brands),
-      designs = new DesignsService(db, brands);
+    const accounts = new AccountService(new AccountRepository(db)),
+      brands = new BrandsService(new BrandsRepository(db)),
+      posts = new PostsService(new PostsRepository(db), brands),
+      designs = new DesignsService(new DesignsRepository(db), brands);
     const owner = randomUUID(),
       outsider = randomUUID();
     try {
@@ -118,11 +123,12 @@ describe.skipIf(!url)('design documents on PostgreSQL', () => {
           .sort((a, b) => a - b),
       ).toEqual([1, 2]);
       await expect(
-        new AssetsService(brands, {} as never, {} as never).remove(
-          owner,
-          brand.id,
-          asset.id,
-        ),
+        new AssetsService(
+          brands,
+          {} as never,
+          {} as never,
+          new AssetsRepository(),
+        ).remove(owner, brand.id, asset.id),
       ).rejects.toThrow('Asset is referenced by a post');
       await posts.update(
         owner,

@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { BrandsService, type Transaction } from '../brands/brands.service.js';
 import { isUuid } from '../brands/brand-input.js';
-import { DatabaseService } from '../core/database.service.js';
+import { DesignsRepository } from './designs.repository.js';
 import type { DesignInput } from './design-input.js';
 type JsonValue =
   string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
@@ -15,7 +15,7 @@ type JsonValue =
 @Injectable()
 export class DesignsService {
   constructor(
-    private readonly database: DatabaseService,
+    private readonly repository: DesignsRepository,
     private readonly brands: BrandsService,
   ) {}
   private async withPost<T>(
@@ -24,22 +24,15 @@ export class DesignsService {
     operation: (tx: Transaction, brandId: string) => Promise<T>,
   ): Promise<T> {
     if (!isUuid(postId)) throw new BadRequestException('Invalid post ID');
-    const post = await this.database.db.orm.public.Post.where({
-      id: postId,
-      deletedAt: null,
-    })
-      .select('brandId')
-      .first();
+    const post = await this.repository.findPostBrandId(postId);
     if (!post) throw new NotFoundException('Post not found');
     try {
       return await this.brands.withAccess(subject, post.brandId, async (tx) => {
-        const current = await tx.orm.public.Post.where({
-          id: postId,
-          brandId: post.brandId,
-          deletedAt: null,
-        })
-          .forNoKeyUpdate()
-          .first();
+        const current = await this.repository.lockPost(
+          tx,
+          postId,
+          post.brandId,
+        );
         if (!current) throw new NotFoundException('Post not found');
         return operation(tx, post.brandId);
       });
@@ -74,12 +67,13 @@ export class DesignsService {
   }
   async get(subject: string, postId: string) {
     return this.withPost(subject, postId, async (tx) => {
-      const doc = await tx.orm.public.DesignDocument.where({ postId }).first();
+      const doc = await this.repository.findDocument(tx, postId);
       if (!doc) throw new NotFoundException('Design not found');
-      const version = await tx.orm.public.DesignVersion.where({
-        documentId: doc.id,
-        version: doc.currentVersion,
-      }).first();
+      const version = await this.repository.findVersion(
+        tx,
+        doc.id,
+        doc.currentVersion,
+      );
       if (!version) throw new Error('Design version missing');
       return this.map(doc, version);
     });
@@ -91,19 +85,13 @@ export class DesignsService {
     input: DesignInput,
   ) {
     return this.withPost(subject, postId, async (tx, brandId) => {
-      const post = await tx.orm.public.Post.where({
-        id: postId,
-        brandId,
-        deletedAt: null,
-      }).first();
+      const post = await this.repository.findPost(tx, postId, brandId);
       if (!post) throw new NotFoundException('Post not found');
       if (!['DRAFT', 'PLANNED', 'IN_REVIEW'].includes(post.status))
         throw new ConflictException(
           'Post design cannot be modified in its current status',
         );
-      let doc = await tx.orm.public.DesignDocument.where({ postId })
-        .forNoKeyUpdate()
-        .first();
+      let doc = await this.repository.lockDocument(tx, postId);
       if ((doc?.currentVersion ?? 0) !== expectedVersion)
         throw new PreconditionFailedException('Design was modified');
       const assetIds = [
@@ -114,50 +102,36 @@ export class DesignsService {
         ),
       ].sort();
       for (const id of assetIds) {
-        const asset = await tx.orm.public.Asset.where({
-          id,
-          brandId,
-          status: 'READY',
-          deletedAt: null,
-        })
-          .forShare()
-          .first();
+        const asset = await this.repository.findReadyAsset(tx, id, brandId);
         if (!asset) throw new BadRequestException('Design asset unavailable');
       }
-      if (!doc)
-        doc = await tx.orm.public.DesignDocument.create({
-          postId,
-          currentVersion: 0,
-        });
+      if (!doc) doc = await this.repository.createDocument(tx, postId);
       for (const assetId of assetIds) {
-        const existing = await tx.orm.public.PostAsset.where({
+        const existing = await this.repository.findReference(
+          tx,
           postId,
           assetId,
-          role: 'REFERENCE',
-        }).first();
-        if (!existing)
-          await tx.orm.public.PostAsset.create({
-            postId,
-            assetId,
-            role: 'REFERENCE',
-          });
+        );
+        if (!existing) await this.repository.addReference(tx, postId, assetId);
       }
       const nextVersion = expectedVersion + 1;
       const background = JSON.parse(
         JSON.stringify(input.background),
       ) as JsonValue;
       const layers = JSON.parse(JSON.stringify(input.layers)) as JsonValue;
-      const version = await tx.orm.public.DesignVersion.create({
-        documentId: doc.id,
-        version: nextVersion,
-        width: input.width,
-        height: input.height,
+      const version = await this.repository.createVersion(
+        tx,
+        doc.id,
+        nextVersion,
+        input,
         background,
         layers,
-      });
-      const updated = await tx.orm.public.DesignDocument.where({
-        id: doc.id,
-      }).update({ currentVersion: nextVersion, updatedAt: new Date() });
+      );
+      const updated = await this.repository.updateVersion(
+        tx,
+        doc.id,
+        nextVersion,
+      );
       if (!updated) throw new Error('Design update failed');
       return this.map(updated, version);
     });
