@@ -1,15 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { BrandsService } from '../brands/brands.service.js';
+import { BrandContextRepository } from './brand-context.repository.js';
 import type { ContextInput } from './context-input.js';
 
 @Injectable()
 export class BrandContextService {
-  constructor(private readonly brands: BrandsService) {}
+  constructor(
+    private readonly brands: BrandsService,
+    private readonly contexts: BrandContextRepository,
+  ) {}
   get(subject: string, brandId: string) {
     return this.brands.withAccess(subject, brandId, async (tx, brand) => {
-      const context = await tx.orm.public.BrandContext.where({
-        brandId,
-      }).first();
+      const context = await this.contexts.find(tx, brandId);
       if (!context)
         return {
           brandId,
@@ -43,12 +45,7 @@ export class BrandContextService {
   }
   replace(subject: string, brandId: string, input: ContextInput) {
     return this.brands.withAccess(subject, brandId, async (tx) => {
-      const context = await tx.orm.public.BrandContext.where({
-        brandId,
-      }).upsert({
-        create: { brandId, ...input, updatedAt: new Date() },
-        update: { ...input, updatedAt: new Date() },
-      });
+      const context = await this.contexts.replace(tx, brandId, input);
       return {
         brandId,
         businessSummary: context.businessSummary,
