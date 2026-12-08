@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { AccountService } from '../account/account.service.js';
+import { AccountRepository } from '../account/account.repository.js';
+import { BrandKitRepository } from './brand-kit.repository.js';
 import { BrandsService } from '../brands/brands.service.js';
+import { BrandsRepository } from '../brands/brands.repository.js';
 import { DatabaseService } from '../core/database.service.js';
 import { parseBrandKit } from './brand-kit-input.js';
 import { BrandKitService } from './brand-kit.service.js';
@@ -10,9 +13,9 @@ const url = process.env.IDENTITY_TEST_DATABASE_URL;
 describe.skipIf(!url)('brand kits on PostgreSQL', () => {
   it('persists replacement, isolates brands and accepts only ready owned logos', async () => {
     const database = new DatabaseService({ getOrThrow: () => url } as never);
-    const accounts = new AccountService(database);
-    const brands = new BrandsService(database);
-    const kits = new BrandKitService(brands);
+    const accounts = new AccountService(new AccountRepository(database));
+    const brands = new BrandsService(new BrandsRepository(database));
+    const kits = new BrandKitService(brands, new BrandKitRepository());
     const owner = randomUUID(),
       outsider = randomUUID();
     try {
@@ -84,10 +87,10 @@ describe.skipIf(!url)('brand kits on PostgreSQL', () => {
         fonts: input.fonts,
       });
       expect(
-        await new BrandKitService(new BrandsService(database)).get(
-          owner,
-          brand.id,
-        ),
+        await new BrandKitService(
+          new BrandsService(new BrandsRepository(database)),
+          new BrandKitRepository(),
+        ).get(owner, brand.id),
       ).toMatchObject({ logoAssetId: ready.id, visualGuidelines: ['Minimal'] });
       await kits.replace(
         owner,

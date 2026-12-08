@@ -1,24 +1,17 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { BrandsService, type Transaction } from '../brands/brands.service.js';
+import { BrandsService } from '../brands/brands.service.js';
+import { BrandKitRepository } from './brand-kit.repository.js';
 import type { BrandKitInput } from './brand-kit-input.js';
 
 @Injectable()
 export class BrandKitService {
-  constructor(private readonly brands: BrandsService) {}
-
-  private async logoAvailable(tx: Transaction, brandId: string, id: string) {
-    return tx.orm.public.Asset.where({
-      id,
-      brandId,
-      status: 'READY',
-      deletedAt: null,
-    })
-      .forShare()
-      .first();
-  }
+  constructor(
+    private readonly brands: BrandsService,
+    private readonly kits: BrandKitRepository,
+  ) {}
   async get(subject: string, brandId: string) {
     return this.brands.withAccess(subject, brandId, async (tx, brand) => {
-      const kit = await tx.orm.public.BrandKit.where({ brandId }).first();
+      const kit = await this.kits.find(tx, brandId);
       if (!kit)
         return {
           brandId,
@@ -29,7 +22,7 @@ export class BrandKitService {
         };
       const logo =
         kit.logoAssetId &&
-        (await this.logoAvailable(tx, brandId, kit.logoAssetId));
+        (await this.kits.findReadyLogo(tx, brandId, kit.logoAssetId));
       return {
         brandId,
         ...(logo ? { logoAssetId: logo.id } : {}),
@@ -44,13 +37,10 @@ export class BrandKitService {
     return this.brands.withAccess(subject, brandId, async (tx) => {
       if (
         input.logoAssetId &&
-        !(await this.logoAvailable(tx, brandId, input.logoAssetId))
+        !(await this.kits.findReadyLogo(tx, brandId, input.logoAssetId))
       )
         throw new BadRequestException('Logo asset unavailable');
-      const kit = await tx.orm.public.BrandKit.where({ brandId }).upsert({
-        create: { brandId, ...input, updatedAt: new Date() },
-        update: { ...input, updatedAt: new Date() },
-      });
+      const kit = await this.kits.replace(tx, brandId, input);
       return {
         brandId,
         ...(kit.logoAssetId ? { logoAssetId: kit.logoAssetId } : {}),
