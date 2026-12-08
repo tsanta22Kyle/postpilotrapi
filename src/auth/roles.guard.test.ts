@@ -9,9 +9,7 @@ describe('platform role authorization', () => {
         getAllAndOverride: (key: string) =>
           key === 'platformRoles' ? ['ADMIN'] : false,
       } as never,
-      {
-        db: { orm: { public: { BusinessUser: { where: () => ({ first }) } } } },
-      } as never,
+      { findActiveRole: first } as never,
     );
     const context = {
       getHandler: () => null,

@@ -16,9 +16,7 @@ describe('account profile', () => {
       deleted: false,
       eventVersion: 1n,
     });
-    const service = new AccountService({
-      db: { orm: { public: { BusinessUser: { where: () => ({ first }) } } } },
-    } as never);
+    const service = new AccountService({ findBySubject: first } as never);
     const result = await service.get('subject');
     expect(result.platformRole).toBe('USER');
     expect(result).not.toHaveProperty('subject');

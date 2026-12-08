@@ -62,6 +62,7 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Extracted account, role authorization, brand, brand context, brand kit, campaign, post, planning, design, generation, publication, social account and asset persistence into feature-owned repositories while preserving transaction boundaries, row locks and job leases.
 - Validate account timezones before persisting profile changes so future monthly quotas can use a valid calendar timezone.
 - Allowed planned posts to omit their not-yet-selected content type and visual format as null; these values must be chosen before content generation or publication.
 - Allowed selecting a planned post's content type and visual format during update before changing its status.

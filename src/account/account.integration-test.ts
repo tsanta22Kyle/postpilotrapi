@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../core/database.service.js';
 import { AccountService } from './account.service.js';
+import { AccountRepository } from './account.repository.js';
 
 const url = process.env.IDENTITY_TEST_DATABASE_URL;
 describe.skipIf(!url)('identity persistence on PostgreSQL', () => {
   it('handles duplicates, out-of-order events and deletion before creation', async () => {
     const db = new DatabaseService({ getOrThrow: () => url } as never);
-    const service = new AccountService(db);
+    const service = new AccountService(new AccountRepository(db));
     const subject = randomUUID();
     const deleted = {
       eventId: randomUUID(),

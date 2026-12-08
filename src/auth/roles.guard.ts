@@ -5,7 +5,7 @@ import {
   SetMetadata,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { DatabaseService } from '../core/database.service.js';
+import { RolesRepository } from './roles.repository.js';
 export type PlatformRole = 'USER' | 'ADMIN';
 export const Roles = (...roles: PlatformRole[]) =>
   SetMetadata('platformRoles', roles);
@@ -13,7 +13,7 @@ export const Roles = (...roles: PlatformRole[]) =>
 export class RolesGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    private readonly database: DatabaseService,
+    private readonly rolesRepository: RolesRepository,
   ) {}
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const targets = [context.getHandler(), context.getClass()];
@@ -27,10 +27,7 @@ export class RolesGuard implements CanActivate {
       .switchToHttp()
       .getRequest<{ auth?: { subject: string } }>().auth?.subject;
     if (!subject) return false;
-    const user = await this.database.db.orm.public.BusinessUser.where({
-      subject,
-      deleted: false,
-    }).first();
+    const user = await this.rolesRepository.findActiveRole(subject);
     return !!user && roles.includes(user.role as PlatformRole);
   }
 }

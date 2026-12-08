@@ -3,40 +3,19 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
-import { DatabaseService } from '../core/database.service.js';
+import { AccountRepository, type ProfileUpdate } from './account.repository.js';
 import type { IdentityEvent } from './webhook.js';
 
 @Injectable()
 export class AccountService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(private readonly accounts: AccountRepository) {}
 
   async receive(event: IdentityEvent): Promise<void> {
-    await this.database.db.transaction(async (tx) => {
-      const inserted = await tx.execute(
-        tx.raw
-          .sql`INSERT INTO "public"."IdentityEvent" ("id") VALUES (${event.eventId}::uuid) ON CONFLICT DO NOTHING`
-          .affectedCount()
-          .build(),
-      );
-      if (!inserted.affectedRows) return;
-      const email = event.email ?? '';
-      const deleted = event.type === 'identity.delete';
-      const id = randomUUID();
-      const version = BigInt(event.version);
-      await tx.execute(
-        tx.raw
-          .sql`INSERT INTO "public"."BusinessUser" ("id", "subject", "email", "displayName", "deleted", "eventVersion") VALUES (${id}::uuid, ${event.subject}::uuid, ${email}, ${email}, ${deleted}, ${version}) ON CONFLICT ("subject") DO UPDATE SET "email" = CASE WHEN EXCLUDED."deleted" THEN "BusinessUser"."email" ELSE EXCLUDED."email" END, "displayName" = CASE WHEN "BusinessUser"."displayName" = '' AND NOT EXCLUDED."deleted" THEN EXCLUDED."email" ELSE "BusinessUser"."displayName" END, "deleted" = EXCLUDED."deleted", "eventVersion" = EXCLUDED."eventVersion" WHERE "BusinessUser"."eventVersion" < EXCLUDED."eventVersion"`
-          .affectedCount()
-          .build(),
-      );
-    });
+    await this.accounts.receive(event);
   }
 
   async get(subject: string) {
-    const user = await this.database.db.orm.public.BusinessUser.where({
-      subject,
-    }).first();
+    const user = await this.accounts.findBySubject(subject);
     if (!user || user.deleted) throw new NotFoundException('Account not found');
     return {
       id: user.id,
@@ -95,16 +74,9 @@ export class AccountService {
         throw new BadRequestException('Invalid timezone');
       }
     }
-    const updated = await this.database.db.orm.public.BusinessUser.where({
+    const updated = await this.accounts.updateProfile(
       subject,
-      deleted: false,
-    }).update(
-      data as {
-        displayName?: string;
-        avatarUrl?: string | null;
-        locale?: string;
-        timezone?: string;
-      },
+      data as ProfileUpdate,
     );
     if (!updated) throw new NotFoundException('Account not found');
     return this.get(subject);
