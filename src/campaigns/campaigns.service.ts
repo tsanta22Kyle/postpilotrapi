@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DatabaseService } from '../core/database.service.js';
+import { CampaignsRepository } from './campaigns.repository.js';
 import { BrandsService, type Transaction } from '../brands/brands.service.js';
 import { isUuid } from '../brands/brand-input.js';
 import {
@@ -16,14 +16,12 @@ import {
 @Injectable()
 export class CampaignsService {
   constructor(
-    private readonly database: DatabaseService,
+    private readonly repository: CampaignsRepository,
     private readonly brands: BrandsService,
   ) {}
   private async locate(id: string): Promise<string> {
     if (!isUuid(id)) throw new BadRequestException('Invalid campaign ID');
-    const campaign = await this.database.db.orm.public.Campaign.where({ id })
-      .select('brandId')
-      .first();
+    const campaign = await this.repository.findBrandId(id);
     if (!campaign) throw new NotFoundException('Campaign not found');
     return campaign.brandId;
   }
@@ -76,18 +74,7 @@ export class CampaignsService {
   }
   async create(subject: string, input: CampaignInput) {
     return this.brands.withAccess(subject, input.brandId!, async (tx) => {
-      const campaign = await tx.orm.public.Campaign.create({
-        brandId: input.brandId!,
-        name: input.name!,
-        objective: input.objective!,
-        brief: input.brief ?? null,
-        targetAudience: input.targetAudience ?? [],
-        platforms: input.platforms!,
-        startDate: input.startDate ?? null,
-        endDate: input.endDate ?? null,
-        postsTarget: input.postsTarget ?? null,
-        status: 'DRAFT',
-      });
+      const campaign = await this.repository.create(tx, input);
       return this.map(campaign);
     });
   }
@@ -105,14 +92,13 @@ export class CampaignsService {
     )
       throw new BadRequestException('Invalid campaign status');
     return this.brands.withAccess(subject, brandId, async (tx) => {
-      let query = tx.orm.public.Campaign.where({ brandId });
-      if (status) query = query.where({ status: status as string });
-      else query = query.where((c) => c.status.neq('ARCHIVED'));
-      if (cursor) query = query.where((c) => c.id.gt(cursor));
-      const items = await query
-        .orderBy((c) => c.id.asc())
-        .limit(limit + 1)
-        .all();
+      const items = await this.repository.list(
+        tx,
+        brandId,
+        status as string | undefined,
+        cursor,
+        limit,
+      );
       const hasMore = items.length > limit;
       const page = items.slice(0, limit);
       return {
@@ -123,10 +109,7 @@ export class CampaignsService {
   }
   async get(subject: string, id: string) {
     return this.withCampaign(subject, id, async (tx, brandId) => {
-      const campaign = await tx.orm.public.Campaign.where({
-        id,
-        brandId,
-      }).first();
+      const campaign = await this.repository.find(tx, id, brandId);
       if (!campaign) throw new NotFoundException('Campaign not found');
       return this.map(campaign);
     });
@@ -135,9 +118,7 @@ export class CampaignsService {
     if (input.brandId !== undefined)
       throw new BadRequestException('Campaign brand cannot be changed');
     return this.withCampaign(subject, id, async (tx, brandId) => {
-      const current = await tx.orm.public.Campaign.where({ id, brandId })
-        .forNoKeyUpdate()
-        .first();
+      const current = await this.repository.findForUpdate(tx, id, brandId);
       if (!current) throw new NotFoundException('Campaign not found');
       if (current.status === 'ARCHIVED')
         throw new ConflictException('Archived campaigns cannot be modified');
@@ -145,26 +126,18 @@ export class CampaignsService {
         input.startDate === undefined ? current.startDate : input.startDate,
         input.endDate === undefined ? current.endDate : input.endDate,
       );
-      const updated = await tx.orm.public.Campaign.where({
-        id,
-        brandId,
-      }).update({ ...input, updatedAt: new Date() });
+      const updated = await this.repository.update(tx, id, brandId, input);
       if (!updated) throw new NotFoundException('Campaign not found');
       return this.map(updated);
     });
   }
   async archive(subject: string, id: string) {
     return this.withCampaign(subject, id, async (tx, brandId) => {
-      const current = await tx.orm.public.Campaign.where({ id, brandId })
-        .forNoKeyUpdate()
-        .first();
+      const current = await this.repository.findForUpdate(tx, id, brandId);
       if (!current) throw new NotFoundException('Campaign not found');
       if (current.status === 'ARCHIVED')
         throw new ConflictException('Campaign already archived');
-      await tx.orm.public.Campaign.where({ id, brandId }).update({
-        status: 'ARCHIVED',
-        updatedAt: new Date(),
-      });
+      await this.repository.archive(tx, id, brandId);
     });
   }
 }

@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../core/database.service.js';
 import { AccountService } from '../account/account.service.js';
+import { AccountRepository } from '../account/account.repository.js';
 import { BrandsService } from '../brands/brands.service.js';
+import { BrandsRepository } from '../brands/brands.repository.js';
+import { CampaignsRepository } from './campaigns.repository.js';
 import { CampaignsService } from './campaigns.service.js';
 import { parseCampaignInput } from './campaign-input.js';
 
@@ -10,9 +13,9 @@ const url = process.env.IDENTITY_TEST_DATABASE_URL;
 describe.skipIf(!url)('campaigns on PostgreSQL', () => {
   it('creates, isolates, paginates, updates and archives campaigns', async () => {
     const db = new DatabaseService({ getOrThrow: () => url } as never);
-    const account = new AccountService(db);
-    const brands = new BrandsService(db);
-    const campaigns = new CampaignsService(db, brands);
+    const account = new AccountService(new AccountRepository(db));
+    const brands = new BrandsService(new BrandsRepository(db));
+    const campaigns = new CampaignsService(new CampaignsRepository(db), brands);
     const owner = randomUUID(),
       outsider = randomUUID();
     try {
@@ -80,10 +83,10 @@ describe.skipIf(!url)('campaigns on PostgreSQL', () => {
       ).toBe('Updated');
       expect(
         (
-          await new CampaignsService(db, new BrandsService(db)).get(
-            owner,
-            first.id,
-          )
+          await new CampaignsService(
+            new CampaignsRepository(db),
+            new BrandsService(new BrandsRepository(db)),
+          ).get(owner, first.id)
         ).name,
       ).toBe('Updated');
       await campaigns.archive(owner, first.id);
