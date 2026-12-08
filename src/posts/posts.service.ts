@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { BrandsService, type Transaction } from '../brands/brands.service.js';
 import { isUuid } from '../brands/brand-input.js';
-import { DatabaseService } from '../core/database.service.js';
+import { PostsRepository } from './posts.repository.js';
 import type {
   CreatePostInput,
   PostFilters,
@@ -39,7 +39,7 @@ const transitions: Record<string, string[]> = {
 @Injectable()
 export class PostsService {
   constructor(
-    private readonly database: DatabaseService,
+    private readonly repository: PostsRepository,
     private readonly brands: BrandsService,
   ) {}
   private map(post: PostRecord, latestDesignId: string | null = null) {
@@ -67,12 +67,7 @@ export class PostsService {
     operation: (tx: Transaction, brandId: string) => Promise<T>,
   ): Promise<T> {
     if (!isUuid(id)) throw new BadRequestException('Invalid post ID');
-    const post = await this.database.db.orm.public.Post.where({
-      id,
-      deletedAt: null,
-    })
-      .select('brandId')
-      .first();
+    const post = await this.repository.findBrandId(id);
     if (!post) throw new NotFoundException('Post not found');
     try {
       return await this.brands.withAccess(subject, post.brandId, (tx) =>
@@ -87,76 +82,39 @@ export class PostsService {
   async create(subject: string, input: CreatePostInput) {
     return this.brands.withAccess(subject, input.brandId, async (tx) => {
       if (input.campaignId) {
-        const campaign = await tx.orm.public.Campaign.where({
-          id: input.campaignId,
-          brandId: input.brandId,
-        })
-          .forShare()
-          .first();
+        const campaign = await this.repository.findCampaign(
+          tx,
+          input.campaignId,
+          input.brandId,
+        );
         if (!campaign || campaign.status === 'ARCHIVED')
           throw new BadRequestException('Campaign unavailable');
       }
       for (const id of [...input.referenceAssetIds].sort()) {
-        const asset = await tx.orm.public.Asset.where({
+        const asset = await this.repository.findReadyAsset(
+          tx,
           id,
-          brandId: input.brandId,
-          status: 'READY',
-          deletedAt: null,
-        })
-          .forShare()
-          .first();
+          input.brandId,
+        );
         if (!asset)
           throw new BadRequestException('Reference asset unavailable');
       }
-      const post = await tx.orm.public.Post.create({
-        brandId: input.brandId,
-        campaignId: input.campaignId ?? null,
-        platforms: input.platforms,
-        postType: input.postType,
-        format: input.format,
-        brief: input.brief,
-        plannedAt: input.scheduledAt ?? null,
-        hashtags: [],
-        status: 'DRAFT',
-      });
+      const post = await this.repository.create(tx, input);
       for (const [sortOrder, assetId] of input.referenceAssetIds.entries())
-        await tx.orm.public.PostAsset.create({
-          postId: post.id,
-          assetId,
-          role: 'REFERENCE',
-          sortOrder,
-        });
+        await this.repository.addReference(tx, post.id, assetId, sortOrder);
       return this.map(post);
     });
   }
   async list(subject: string, filters: PostFilters) {
     return this.brands.withAccess(subject, filters.brandId, async (tx) => {
-      let query = tx.orm.public.Post.where({
-        brandId: filters.brandId,
-        deletedAt: null,
-      });
-      if (filters.status) query = query.where({ status: filters.status });
-      else query = query.where((post) => post.status.neq('ARCHIVED'));
-      if (filters.campaignId)
-        query = query.where({ campaignId: filters.campaignId });
-      if (filters.from)
-        query = query.where((post) => post.plannedAt.gte(filters.from!));
-      if (filters.to)
-        query = query.where((post) => post.plannedAt.lt(filters.to!));
-      if (filters.cursor)
-        query = query.where((post) => post.id.gt(filters.cursor!));
-      const rows = await query
-        .orderBy((post) => post.id.asc())
-        .limit(filters.limit + 1)
-        .all();
+      const rows = await this.repository.list(tx, filters);
       const hasMore = rows.length > filters.limit,
         page = rows.slice(0, filters.limit);
       const designs = page.length
-        ? await tx.orm.public.DesignDocument.where((doc) =>
-            doc.postId.in(page.map((post) => post.id)),
+        ? await this.repository.findDesigns(
+            tx,
+            page.map((post) => post.id),
           )
-            .select('id', 'postId')
-            .all()
         : [];
       const designIds = new Map(
         designs.map((design) => [design.postId, design.id]),
@@ -171,27 +129,15 @@ export class PostsService {
   }
   async get(subject: string, id: string) {
     return this.withPost(subject, id, async (tx, brandId) => {
-      const post = await tx.orm.public.Post.where({
-        id,
-        brandId,
-        deletedAt: null,
-      }).first();
+      const post = await this.repository.find(tx, id, brandId);
       if (!post) throw new NotFoundException('Post not found');
-      const design = await tx.orm.public.DesignDocument.where({ postId: id })
-        .select('id')
-        .first();
+      const design = await this.repository.findDesign(tx, id);
       return this.map(post, design?.id ?? null);
     });
   }
   async update(subject: string, id: string, input: UpdatePostInput) {
     return this.withPost(subject, id, async (tx, brandId) => {
-      const current = await tx.orm.public.Post.where({
-        id,
-        brandId,
-        deletedAt: null,
-      })
-        .forNoKeyUpdate()
-        .first();
+      const current = await this.repository.lock(tx, id, brandId);
       if (!current) throw new NotFoundException('Post not found');
       const allowed = transitions[current.status];
       if (
@@ -216,39 +162,19 @@ export class PostsService {
         throw new ConflictException(
           'Return the post to draft or review before editing',
         );
-      const { scheduledAt, ...fields } = input;
-      const post = await tx.orm.public.Post.where({
-        id,
-        brandId,
-        deletedAt: null,
-      }).update({
-        ...fields,
-        ...(scheduledAt === undefined ? {} : { plannedAt: scheduledAt }),
-        updatedAt: new Date(),
-      });
+      const post = await this.repository.update(tx, id, brandId, input);
       if (!post) throw new NotFoundException('Post not found');
-      const design = await tx.orm.public.DesignDocument.where({ postId: id })
-        .select('id')
-        .first();
+      const design = await this.repository.findDesign(tx, id);
       return this.map(post, design?.id ?? null);
     });
   }
   async delete(subject: string, id: string) {
     return this.withPost(subject, id, async (tx, brandId) => {
-      const post = await tx.orm.public.Post.where({
-        id,
-        brandId,
-        deletedAt: null,
-      })
-        .forNoKeyUpdate()
-        .first();
+      const post = await this.repository.lock(tx, id, brandId);
       if (!post) throw new NotFoundException('Post not found');
       if (post.status !== 'DRAFT')
         throw new ConflictException('Only draft posts can be deleted');
-      await tx.orm.public.Post.where({ id, brandId, deletedAt: null }).update({
-        deletedAt: new Date(),
-        updatedAt: new Date(),
-      });
+      await this.repository.delete(tx, id, brandId);
     });
   }
 }

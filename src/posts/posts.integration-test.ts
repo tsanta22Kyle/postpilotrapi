@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { AccountService } from '../account/account.service.js';
+import { AccountRepository } from '../account/account.repository.js';
 import { BrandsService } from '../brands/brands.service.js';
+import { BrandsRepository } from '../brands/brands.repository.js';
 import { DatabaseService } from '../core/database.service.js';
 import {
   parseCreatePost,
@@ -9,16 +11,18 @@ import {
   parseUpdatePost,
 } from './post-input.js';
 import { PostsService } from './posts.service.js';
+import { PostsRepository } from './posts.repository.js';
 import { DesignsService } from '../designs/designs.service.js';
+import { DesignsRepository } from '../designs/designs.repository.js';
 import { parseDesignInput } from '../designs/design-input.js';
 
 const url = process.env.IDENTITY_TEST_DATABASE_URL;
 describe.skipIf(!url)('posts on PostgreSQL', () => {
   it('isolates brands, validates references and enforces lifecycle and filtering', async () => {
     const database = new DatabaseService({ getOrThrow: () => url } as never);
-    const accounts = new AccountService(database),
-      brands = new BrandsService(database),
-      posts = new PostsService(database, brands);
+    const accounts = new AccountService(new AccountRepository(database)),
+      brands = new BrandsService(new BrandsRepository(database)),
+      posts = new PostsService(new PostsRepository(database), brands);
     const owner = randomUUID(),
       stranger = randomUUID(),
       admin = randomUUID();
@@ -97,7 +101,10 @@ describe.skipIf(!url)('posts on PostgreSQL', () => {
         status: 'DRAFT',
         hashtags: [],
       });
-      const design = await new DesignsService(database, brands).save(
+      const design = await new DesignsService(
+        new DesignsRepository(database),
+        brands,
+      ).save(
         owner,
         first.id,
         0,
