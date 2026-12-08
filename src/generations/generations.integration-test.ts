@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { AccountService } from '../account/account.service.js';
+import { AccountRepository } from '../account/account.repository.js';
 import { BrandsService } from '../brands/brands.service.js';
+import { BrandsRepository } from '../brands/brands.repository.js';
 import { DatabaseService } from '../core/database.service.js';
 import { GenerationsService } from './generations.service.js';
+import { GenerationsRepository } from './generations.repository.js';
 const url = process.env.IDENTITY_TEST_DATABASE_URL;
 describe.skipIf(!url)('generation persistence on PostgreSQL', () => {
   it('authorizes polling, atomically requests cancellation and reconciles a cancelled worker', async () => {
     const db = new DatabaseService({ getOrThrow: () => url } as never);
-    const account = new AccountService(db);
-    const brands = new BrandsService(db);
-    const service = new GenerationsService(db, brands);
+    const account = new AccountService(new AccountRepository(db));
+    const brands = new BrandsService(new BrandsRepository(db));
+    const service = new GenerationsService(
+      new GenerationsRepository(db),
+      brands,
+    );
     const owner = randomUUID(),
       outsider = randomUUID();
     try {

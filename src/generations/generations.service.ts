@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { isUuid } from '../brands/brand-input.js';
 import { BrandsService, type Transaction } from '../brands/brands.service.js';
-import { DatabaseService } from '../core/database.service.js';
+import { GenerationsRepository } from './generations.repository.js';
 type GenerationRow = {
   id: string;
   brandId: string;
@@ -25,7 +25,7 @@ type GenerationRow = {
 @Injectable()
 export class GenerationsService {
   constructor(
-    private readonly database: DatabaseService,
+    private readonly repository: GenerationsRepository,
     private readonly brands: BrandsService,
   ) {}
   private map(generation: GenerationRow) {
@@ -49,19 +49,14 @@ export class GenerationsService {
     action: (tx: Transaction, row: GenerationRow) => Promise<T>,
   ): Promise<T> {
     if (!isUuid(id)) throw new BadRequestException('Invalid generation ID');
-    const initial = await this.database.db.orm.public.Generation.where({ id })
-      .select('brandId')
-      .first();
+    const initial = await this.repository.findBrandId(id);
     if (!initial) throw new NotFoundException('Generation not found');
     try {
       return await this.brands.withAccess(
         subject,
         initial.brandId,
         async (tx) => {
-          const row = await tx.orm.public.Generation.where({
-            id,
-            brandId: initial.brandId,
-          }).first();
+          const row = await this.repository.find(tx, id, initial.brandId);
           if (!row) throw new NotFoundException('Generation not found');
           return action(tx, row);
         },
@@ -75,26 +70,18 @@ export class GenerationsService {
   async get(subject: string, id: string) {
     return this.withGeneration(subject, id, async (tx, row) => {
       if (row.status !== 'CANCELLATION_REQUESTED') return this.map(row);
-      const job = await tx.orm.public.DurableJob.where({
-        id: row.jobId,
-        queue: 'ai',
-        operation: 'generate',
-        recordId: id,
-      })
-        .forNoKeyUpdate()
-        .first();
-      const current = await tx.orm.public.Generation.where({ id })
-        .forNoKeyUpdate()
-        .first();
+      const job = await this.repository.lockJob(tx, row.jobId, id);
+      const current = await this.repository.lockGeneration(tx, id);
       if (!current) throw new NotFoundException('Generation not found');
       if (
         current.status === 'CANCELLATION_REQUESTED' &&
         job?.status === 'CANCELLED'
       ) {
-        const updated = await tx.orm.public.Generation.where({ id }).update({
-          status: 'CANCELLED',
-          completedAt: new Date(),
-        });
+        const updated = await this.repository.cancelGeneration(
+          tx,
+          id,
+          'CANCELLED',
+        );
         if (updated) return this.map(updated);
       }
       return this.map(current);
@@ -102,17 +89,8 @@ export class GenerationsService {
   }
   async cancel(subject: string, id: string) {
     return this.withGeneration(subject, id, async (tx, row) => {
-      const job = await tx.orm.public.DurableJob.where({
-        id: row.jobId,
-        queue: 'ai',
-        operation: 'generate',
-        recordId: id,
-      })
-        .forNoKeyUpdate()
-        .first();
-      const current = await tx.orm.public.Generation.where({ id })
-        .forNoKeyUpdate()
-        .first();
+      const job = await this.repository.lockJob(tx, row.jobId, id);
+      const current = await this.repository.lockGeneration(tx, id);
       if (!current) throw new NotFoundException('Generation not found');
       if (['COMPLETED', 'FAILED', 'CANCELLED'].includes(current.status))
         return this.map(current);
@@ -130,14 +108,12 @@ export class GenerationsService {
       )
         throw new ConflictException('Generation job is unavailable');
       if (job.status === 'PENDING' || job.status === 'RUNNING')
-        await tx.orm.public.DurableJob.where({ id: job.id }).update({
-          status: status === 'CANCELLED' ? 'CANCELLED' : 'CANCEL_REQUESTED',
-          updatedAt: new Date(),
-        });
-      const updated = await tx.orm.public.Generation.where({ id }).update({
-        status,
-        ...(status === 'CANCELLED' ? { completedAt: new Date() } : {}),
-      });
+        await this.repository.cancelJob(
+          tx,
+          job.id,
+          status === 'CANCELLED' ? 'CANCELLED' : 'CANCEL_REQUESTED',
+        );
+      const updated = await this.repository.cancelGeneration(tx, id, status);
       if (!updated) throw new Error('Generation update failed');
       return this.map(updated);
     });
