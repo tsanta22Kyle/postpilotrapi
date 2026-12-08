@@ -9,7 +9,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DatabaseService } from '../core/database.service.js';
+import { SocialAccountsRepository } from './social-accounts.repository.js';
 import { BrandsService } from '../brands/brands.service.js';
 import { isUuid } from '../brands/brand-input.js';
 import {
@@ -90,7 +90,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(SocialAccountsService.name);
   private cleanupTimer?: ReturnType<typeof setInterval>;
   constructor(
-    private readonly db: DatabaseService,
+    private readonly repository: SocialAccountsRepository,
     private readonly brands: BrandsService,
     config: ConfigService,
     private readonly providers: SocialProviderRegistry,
@@ -136,13 +136,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
     if (this.cleanupTimer) clearInterval(this.cleanupTimer);
   }
   async purgeExpired(): Promise<void> {
-    const now = new Date();
-    await this.db.db.orm.public.SocialPageSelection.where((row) =>
-      row.expiresAt.lt(now),
-    ).deleteAll();
-    await this.db.db.orm.public.SocialOAuthState.where((row) =>
-      row.expiresAt.lt(now),
-    ).deleteAll();
+    await this.repository.purgeExpired(new Date());
   }
   async start(subject: string, input: StartInput) {
     if (
@@ -181,7 +175,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
       );
     }
     await this.brands.withAccess(subject, input.brandId, async (tx) => {
-      await tx.orm.public.SocialOAuthState.create({
+      await this.repository.createState(tx, {
         stateHash: hash,
         brandId: input.brandId,
         subject,
@@ -212,12 +206,8 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
     )
       throw new BadRequestException('Invalid OAuth callback');
     const hash = digestState(input.state);
-    const state = await this.db.db.transaction(async (tx) => {
-      const row = await tx.orm.public.SocialOAuthState.where({
-        stateHash: hash,
-      })
-        .forNoKeyUpdate()
-        .first();
+    const state = await this.repository.transaction(async (tx) => {
+      const row = await this.repository.lockState(tx, hash);
       if (
         !row ||
         row.usedAt ||
@@ -226,10 +216,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
       )
         throw new BadRequestException('Invalid or expired OAuth state');
       validateRedirect(row.redirectUri, this.allowedRedirects);
-      await tx.orm.public.SocialOAuthState.where({ stateHash: hash }).update({
-        usedAt: new Date(),
-        verifierEncrypted: '',
-      });
+      await this.repository.consumeState(tx, hash);
       return row;
     });
     const redirect = new URL(state.redirectUri);
@@ -278,7 +265,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
           state.subject,
           state.brandId,
           async (tx) => {
-            await tx.orm.public.SocialPageSelection.create({
+            await this.repository.createSelection(tx, {
               selectionHash,
               brandId: state.brandId,
               subject: state.subject,
@@ -349,19 +336,13 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
       updatedAt: new Date(),
     };
     return this.brands.withAccess(subject, brandId, async (tx) => {
-      const row = await tx.orm.public.SocialAccount.where({
+      const row = await this.repository.upsertAccount(
+        tx,
         brandId,
         platform,
-        providerAccountId: identity.providerAccountId,
-      }).upsert({
-        create: {
-          brandId,
-          platform,
-          providerAccountId: identity.providerAccountId,
-          ...data,
-        },
-        update: data,
-      });
+        identity.providerAccountId,
+        data,
+      );
       return {
         id: row.id,
         brandId: row.brandId,
@@ -378,11 +359,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
     if (typeof selectionId !== 'string' || !statePattern.test(selectionId))
       throw new NotFoundException('Page selection not found');
     const hash = digestState(selectionId);
-    const row = await this.db.db.orm.public.SocialPageSelection.where({
-      selectionHash: hash,
-    })
-      .select('brandId', 'subject')
-      .first();
+    const row = await this.repository.locateSelection(hash);
     if (!row || row.subject !== subject)
       throw new NotFoundException('Page selection not found');
     return { hash, brandId: row.brandId };
@@ -395,13 +372,12 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
         'Facebook Page selection unavailable',
       );
     return this.brands.withAccess(subject, brandId, async (tx) => {
-      const row = await tx.orm.public.SocialPageSelection.where({
-        selectionHash: hash,
+      const row = await this.repository.findSelection(
+        tx,
+        hash,
         subject,
         brandId,
-      })
-        .forShare()
-        .first();
+      );
       if (!row || row.usedAt || row.expiresAt <= new Date())
         throw new NotFoundException('Page selection not found');
       const pages = await adapter.listPages(
@@ -445,13 +421,12 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
       subject,
       brandId,
       async (tx) => {
-        const row = await tx.orm.public.SocialPageSelection.where({
-          selectionHash: hash,
+        const row = await this.repository.lockSelection(
+          tx,
+          hash,
           subject,
           brandId,
-        })
-          .forNoKeyUpdate()
-          .first();
+        );
         if (!row || row.usedAt || row.expiresAt <= new Date())
           throw new NotFoundException('Page selection not found');
         if (
@@ -464,9 +439,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
           this.key,
           `selection:${hash}`,
         );
-        await tx.orm.public.SocialPageSelection.where({
-          selectionHash: hash,
-        }).update({ usedAt: new Date(), tokenEncrypted: '' });
+        await this.repository.consumeSelection(tx, hash);
         return { token, permissions: row.permissions as string[] };
       },
     );
@@ -481,7 +454,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
   }
   async list(subject: string, brandId: string) {
     return this.brands.withAccess(subject, brandId, async (tx) => {
-      const rows = await tx.orm.public.SocialAccount.where({ brandId }).all();
+      const rows = await this.repository.list(tx, brandId);
       return rows.map((row) => ({
         id: row.id,
         brandId: row.brandId,
@@ -514,21 +487,18 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
   ): Promise<T> {
     if (!isUuid(id) || !SOCIAL_PLATFORMS.includes(platform))
       throw new BadRequestException('Invalid social account');
-    const found = await this.db.db.orm.public.SocialAccount.where({ id })
-      .select('brandId')
-      .first();
+    const found = await this.repository.findAccountBrandId(id);
     if (!found) throw new NotFoundException('Social account not found');
     try {
       return await this.brands.withAccess(
         subject,
         found.brandId,
         async (tx) => {
-          const account = await tx.orm.public.SocialAccount.where({
+          const account = await this.repository.findAccountForShare(
+            tx,
             id,
-            brandId: found.brandId,
-          })
-            .forShare()
-            .first();
+            found.brandId,
+          );
           if (!account || account.platform !== platform)
             throw new NotFoundException('Social account not found');
           if (
@@ -555,21 +525,11 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
   }
   async disconnect(subject: string, id: string): Promise<void> {
     if (!isUuid(id)) throw new BadRequestException('Invalid social account ID');
-    const found = await this.db.db.orm.public.SocialAccount.where({ id })
-      .select('brandId')
-      .first();
+    const found = await this.repository.findAccountBrandId(id);
     if (!found) throw new NotFoundException('Social account not found');
     try {
       await this.brands.withAccess(subject, found.brandId, async (tx) => {
-        const updated = await tx.orm.public.SocialAccount.where({
-          id,
-          brandId: found.brandId,
-        }).update({
-          status: 'DISCONNECTED',
-          tokenEncrypted: null,
-          refreshEncrypted: null,
-          updatedAt: new Date(),
-        });
+        const updated = await this.repository.disconnect(tx, id, found.brandId);
         if (!updated) throw new NotFoundException('Social account not found');
       });
     } catch (error) {

@@ -2,8 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../core/database.service.js';
 import { AccountService } from '../account/account.service.js';
+import { AccountRepository } from '../account/account.repository.js';
 import { BrandsService } from '../brands/brands.service.js';
+import { BrandsRepository } from '../brands/brands.repository.js';
 import { SocialAccountsService } from './social-accounts.service.js';
+import { SocialAccountsRepository } from './social-accounts.repository.js';
 import { SocialProviderRegistry } from './social-provider.js';
 import { digestState } from './oauth-crypto.js';
 
@@ -11,8 +14,8 @@ const url = process.env.IDENTITY_TEST_DATABASE_URL;
 describe.skipIf(!url)('Facebook Page selection on PostgreSQL', () => {
   it('keeps the pending credential encrypted and binds a single-use selection to its owner and brand', async () => {
     const db = new DatabaseService({ getOrThrow: () => url } as never);
-    const brands = new BrandsService(db);
-    const identities = new AccountService(db);
+    const brands = new BrandsService(new BrandsRepository(db));
+    const identities = new AccountService(new AccountRepository(db));
     const registry = new SocialProviderRegistry();
     const selectPage = vi.fn().mockResolvedValue({
       providerAccountId: '456',
@@ -42,7 +45,7 @@ describe.skipIf(!url)('Facebook Page selection on PostgreSQL', () => {
       SOCIAL_OAUTH_REDIRECT_URLS: 'https://app.example/settings',
     };
     const service = new SocialAccountsService(
-      db,
+      new SocialAccountsRepository(db),
       brands,
       { getOrThrow: (key: string) => settings[key] } as never,
       registry,
