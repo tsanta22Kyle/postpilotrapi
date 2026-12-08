@@ -7,7 +7,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { isUuid } from '../brands/brand-input.js';
 import { BrandsService, type Transaction } from '../brands/brands.service.js';
-import { DatabaseService } from '../core/database.service.js';
+import { PlanningRepository } from './planning.repository.js';
 import {
   parsePlanningInput,
   type PlannedItemInput,
@@ -27,7 +27,7 @@ type JsonValue =
 @Injectable()
 export class PlanningService {
   constructor(
-    private readonly database: DatabaseService,
+    private readonly repository: PlanningRepository,
     private readonly brands: BrandsService,
   ) {}
   private async withCampaign<T>(
@@ -47,23 +47,18 @@ export class PlanningService {
   ): Promise<T> {
     if (!isUuid(campaignId))
       throw new BadRequestException('Invalid campaign ID');
-    const initial = await this.database.db.orm.public.Campaign.where({
-      id: campaignId,
-    })
-      .select('brandId')
-      .first();
+    const initial = await this.repository.findCampaignBrandId(campaignId);
     if (!initial) throw new NotFoundException('Campaign not found');
     try {
       return await this.brands.withAccess(
         subject,
         initial.brandId,
         async (tx) => {
-          const campaign = await tx.orm.public.Campaign.where({
-            id: campaignId,
-            brandId: initial.brandId,
-          })
-            .forNoKeyUpdate()
-            .first();
+          const campaign = await this.repository.lockCampaign(
+            tx,
+            campaignId,
+            initial.brandId,
+          );
           if (!campaign) throw new NotFoundException('Campaign not found');
           return operation(tx, campaign);
         },
@@ -94,7 +89,7 @@ export class PlanningService {
   }
   async get(subject: string, campaignId: string) {
     return this.withCampaign(subject, campaignId, async (tx) => {
-      const plan = await tx.orm.public.Planning.where({ campaignId }).first();
+      const plan = await this.repository.find(tx, campaignId);
       if (!plan) throw new NotFoundException('Planning not found');
       return this.map(plan);
     });
@@ -103,9 +98,7 @@ export class PlanningService {
     return this.withCampaign(subject, campaignId, async (tx, campaign) => {
       if (!['DRAFT', 'PLANNING', 'PLANNING_READY'].includes(campaign.status))
         throw new ConflictException('Campaign planning cannot be edited');
-      const plan = await tx.orm.public.Planning.where({ campaignId })
-        .forNoKeyUpdate()
-        .first();
+      const plan = await this.repository.lock(tx, campaignId);
       if (plan && !['DRAFT', 'READY'].includes(plan.status))
         throw new ConflictException('Planning cannot be edited');
       const existingIds = new Set(
@@ -132,32 +125,27 @@ export class PlanningService {
       });
       const json = JSON.parse(JSON.stringify(items)) as JsonValue;
       const now = new Date();
-      const saved = plan
-        ? await tx.orm.public.Planning.where({ id: plan.id }).update({
-            status: 'DRAFT',
-            items: json,
-            updatedAt: now,
-          })
-        : await tx.orm.public.Planning.create({
-            campaignId,
-            status: 'DRAFT',
-            items: json,
-            updatedAt: now,
-          });
+      const saved = await this.repository.save(
+        tx,
+        campaignId,
+        plan?.id,
+        json,
+        now,
+      );
       if (!saved) throw new Error('Planning update failed');
       if (campaign.status === 'DRAFT')
-        await tx.orm.public.Campaign.where({ id: campaignId }).update({
-          status: 'PLANNING',
-          updatedAt: now,
-        });
+        await this.repository.updateCampaignStatus(
+          tx,
+          campaignId,
+          'PLANNING',
+          now,
+        );
       return this.map(saved);
     });
   }
   async approve(subject: string, campaignId: string) {
     return this.withCampaign(subject, campaignId, async (tx, campaign) => {
-      const plan = await tx.orm.public.Planning.where({ campaignId })
-        .forNoKeyUpdate()
-        .first();
+      const plan = await this.repository.lock(tx, campaignId);
       if (!plan) throw new NotFoundException('Planning not found');
       if (plan.status === 'APPROVED') return this.map(plan);
       if (
@@ -179,33 +167,23 @@ export class PlanningService {
           throw new ConflictException(
             'Planning item is outside the campaign platforms or dates',
           );
-        await tx.orm.public.Post.create({
-          id: item.id,
-          brandId: campaign.brandId,
+        await this.repository.createPlannedPost(
+          tx,
+          campaign.brandId,
           campaignId,
-          planningId: plan.id,
-          topic: item.topic,
-          angle: item.angle ?? null,
-          objective: item.objective,
-          contentType: item.contentType ?? null,
-          brief: item.notes ?? null,
-          platforms: [item.platform],
-          postType: null,
-          format: null,
-          plannedAt: new Date(item.scheduledAt),
-          hashtags: [],
-          status: 'PLANNED',
-        });
+          plan.id,
+          item,
+        );
       }
       const now = new Date();
-      const updated = await tx.orm.public.Planning.where({
-        id: plan.id,
-      }).update({ status: 'APPROVED', approvedAt: now, updatedAt: now });
+      const updated = await this.repository.approve(tx, plan.id, now);
       if (!updated) throw new Error('Planning update failed');
-      await tx.orm.public.Campaign.where({ id: campaignId }).update({
-        status: 'APPROVED',
-        updatedAt: now,
-      });
+      await this.repository.updateCampaignStatus(
+        tx,
+        campaignId,
+        'APPROVED',
+        now,
+      );
       return this.map(updated);
     });
   }

@@ -3,10 +3,11 @@ import { BrandsModule } from '../brands/brands.module.js';
 import { CoreModule } from '../core/core.module.js';
 import { PlanningController } from './planning.controller.js';
 import { PlanningService } from './planning.service.js';
+import { PlanningRepository } from './planning.repository.js';
 @Module({
   imports: [CoreModule, BrandsModule],
   controllers: [PlanningController],
-  providers: [PlanningService],
+  providers: [PlanningService, PlanningRepository],
   exports: [PlanningService],
 })
 export class PlanningModule {}
