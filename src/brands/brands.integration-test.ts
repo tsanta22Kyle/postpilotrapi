@@ -2,14 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../core/database.service.js';
 import { AccountService } from '../account/account.service.js';
+import { AccountRepository } from '../account/account.repository.js';
 import { BrandsService } from './brands.service.js';
+import { BrandsRepository } from './brands.repository.js';
 
 const url = process.env.IDENTITY_TEST_DATABASE_URL;
 describe.skipIf(!url)('brands on PostgreSQL', () => {
   it('isolates owners, permits platform moderation, paginates, and archives', async () => {
     const db = new DatabaseService({ getOrThrow: () => url } as never);
-    const account = new AccountService(db);
-    const service = new BrandsService(db);
+    const account = new AccountService(new AccountRepository(db));
+    const service = new BrandsService(new BrandsRepository(db));
     const owner = randomUUID(),
       stranger = randomUUID(),
       admin = randomUUID();

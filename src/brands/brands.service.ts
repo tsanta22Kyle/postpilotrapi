@@ -3,23 +3,16 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DatabaseService } from '../core/database.service.js';
+import { BrandsRepository, type Transaction } from './brands.repository.js';
 import { isUuid, type BrandInput } from './brand-input.js';
-export type Transaction = Parameters<
-  Parameters<DatabaseService['db']['transaction']>[0]
->[0];
+export type { Transaction } from './brands.repository.js';
 
 @Injectable()
 export class BrandsService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(private readonly repository: BrandsRepository) {}
 
   private async actor(tx: Transaction, subject: string) {
-    const user = await tx.orm.public.BusinessUser.where({
-      subject,
-      deleted: false,
-    })
-      .forNoKeyUpdate()
-      .first();
+    const user = await this.repository.findActiveActorForUpdate(tx, subject);
     if (!user || !['USER', 'ADMIN'].includes(user.role))
       throw new NotFoundException('Account not found');
     return user;
@@ -27,21 +20,14 @@ export class BrandsService {
   private async accessible(tx: Transaction, subject: string, id: string) {
     if (!isUuid(id)) throw new BadRequestException('Invalid brand ID');
     const user = await this.actor(tx, subject);
-    const membership = await tx.orm.public.BrandMembership.where({
-      brandId: id,
-      userId: user.id,
-      revokedAt: null,
-    })
-      .forShare()
-      .first();
+    const membership = await this.repository.findMembershipForShare(
+      tx,
+      id,
+      user.id,
+    );
     if (membership?.role !== 'OWNER' && user.role !== 'ADMIN')
       throw new NotFoundException('Brand not found');
-    const brand = await tx.orm.public.Brand.where({
-      id,
-      archivedAt: null,
-    })
-      .forNoKeyUpdate()
-      .first();
+    const brand = await this.repository.findBrandForUpdate(tx, id);
     if (!brand) throw new NotFoundException('Brand not found');
     return { brand, membership };
   }
@@ -53,7 +39,7 @@ export class BrandsService {
       brand: Awaited<ReturnType<BrandsService['accessible']>>['brand'],
     ) => Promise<T>,
   ): Promise<T> {
-    return this.database.db.transaction(async (tx) => {
+    return this.repository.transaction(async (tx) => {
       const { brand } = await this.accessible(tx, subject, id);
       return operation(tx, brand);
     });
@@ -84,45 +70,26 @@ export class BrandsService {
     };
   }
   async create(subject: string, input: BrandInput) {
-    return this.database.db.transaction(async (tx) => {
+    return this.repository.transaction(async (tx) => {
       const user = await this.actor(tx, subject);
-      const brand = await tx.orm.public.Brand.create({
-        name: input.name!,
-        description: input.description ?? null,
-        websiteUrl: input.websiteUrl ?? null,
-        industry: input.industry ?? null,
-        defaultLanguage: input.defaultLanguage ?? 'fr',
-      });
-      await tx.orm.public.BrandMembership.create({
-        brandId: brand.id,
-        userId: user.id,
-        role: 'OWNER',
-        revokedAt: null,
-      });
+      const brand = await this.repository.create(tx, input);
+      await this.repository.createOwner(tx, brand.id, user.id);
       return this.map(brand, 'OWNER');
     });
   }
   async list(subject: string, cursor: string | undefined, limit: number) {
-    return this.database.db.transaction(async (tx) => {
+    return this.repository.transaction(async (tx) => {
       const user = await this.actor(tx, subject);
-      const memberships = await tx.orm.public.BrandMembership.where({
-        userId: user.id,
-        role: 'OWNER',
-        revokedAt: null,
-      })
-        .forShare()
-        .all();
+      const memberships = await this.repository.listMemberships(tx, user.id);
       const roles = new Map(memberships.map((m) => [m.brandId, m.role]));
       if (user.role !== 'ADMIN' && !roles.size)
         return { data: [], page: { hasMore: false, nextCursor: null } };
-      let query = tx.orm.public.Brand.where({ archivedAt: null });
-      if (user.role !== 'ADMIN')
-        query = query.where((b) => b.id.in([...roles.keys()]));
-      if (cursor) query = query.where((b) => b.id.gt(cursor));
-      const brands = await query
-        .orderBy((b) => b.id.asc())
-        .limit(limit + 1)
-        .all();
+      const brands = await this.repository.listBrands(
+        tx,
+        user.role !== 'ADMIN' ? [...roles.keys()] : undefined,
+        cursor,
+        limit,
+      );
       const hasMore = brands.length > limit;
       const page = brands.slice(0, limit);
       return {
@@ -132,29 +99,23 @@ export class BrandsService {
     });
   }
   async get(subject: string, id: string) {
-    return this.database.db.transaction(async (tx) => {
+    return this.repository.transaction(async (tx) => {
       const { brand, membership } = await this.accessible(tx, subject, id);
       return this.map(brand, membership?.role);
     });
   }
   async update(subject: string, id: string, input: BrandInput) {
-    return this.database.db.transaction(async (tx) => {
+    return this.repository.transaction(async (tx) => {
       const { membership } = await this.accessible(tx, subject, id);
-      const brand = await tx.orm.public.Brand.where({
-        id,
-        archivedAt: null,
-      }).update({ ...input, updatedAt: new Date() });
+      const brand = await this.repository.update(tx, id, input);
       if (!brand) throw new NotFoundException('Brand not found');
       return this.map(brand, membership?.role);
     });
   }
   async archive(subject: string, id: string) {
-    return this.database.db.transaction(async (tx) => {
+    return this.repository.transaction(async (tx) => {
       await this.accessible(tx, subject, id);
-      const brand = await tx.orm.public.Brand.where({
-        id,
-        archivedAt: null,
-      }).update({ archivedAt: new Date(), updatedAt: new Date() });
+      const brand = await this.repository.archive(tx, id);
       if (!brand) throw new NotFoundException('Brand not found');
     });
   }

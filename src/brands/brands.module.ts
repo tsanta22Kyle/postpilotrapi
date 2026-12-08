@@ -2,11 +2,12 @@ import { Module } from '@nestjs/common';
 import { CoreModule } from '../core/core.module.js';
 import { BrandsController } from './brands.controller.js';
 import { BrandsService } from './brands.service.js';
+import { BrandsRepository } from './brands.repository.js';
 
 @Module({
   imports: [CoreModule],
   controllers: [BrandsController],
-  providers: [BrandsService],
+  providers: [BrandsService, BrandsRepository],
   exports: [BrandsService],
 })
 export class BrandsModule {}
