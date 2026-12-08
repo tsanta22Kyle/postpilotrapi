@@ -4,8 +4,7 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import { DatabaseService } from '../core/database.service.js';
-import { scheduleCleanup } from './cleanup-scheduling.js';
+import { AssetsWorkerRepository } from './assets-worker.repository.js';
 
 /** Recover tombstones whose last cleanup exhausted retries or lost its durable intent. */
 @Injectable()
@@ -16,17 +15,13 @@ export class AssetsCleanupRecovery
   private cursor?: string;
   private timer?: ReturnType<typeof setInterval>;
   private inFlight?: Promise<void>;
-  constructor(private readonly database: DatabaseService) {}
+  constructor(private readonly repository: AssetsWorkerRepository) {}
   async recoverOne(assetId: string): Promise<boolean> {
-    return this.database.db.transaction(async (tx) => {
-      const asset = await tx.orm.public.Asset.where({ id: assetId })
-        .forNoKeyUpdate()
-        .first();
+    return this.repository.transaction(async (tx) => {
+      const asset = await this.repository.lockAsset(tx, assetId);
       if (!asset?.deletedAt) return false;
       const job = asset.cleanupJobId
-        ? await tx.orm.public.DurableJob.where({
-            id: asset.cleanupJobId,
-          }).first()
+        ? await this.repository.findJob(tx, asset.cleanupJobId)
         : null;
       if (
         job &&
@@ -36,20 +31,12 @@ export class AssetsCleanupRecovery
         ['PENDING', 'RUNNING', 'CANCEL_REQUESTED'].includes(job.status)
       )
         return false;
-      await scheduleCleanup(tx, asset.id, 1);
+      await this.repository.scheduleCleanup(tx, asset.id, 1);
       return true;
     });
   }
   private async scan(): Promise<void> {
-    let query = this.database.db.orm.public.Asset.where((asset) =>
-      asset.deletedAt.isNotNull(),
-    );
-    if (this.cursor) query = query.where((asset) => asset.id.gt(this.cursor!));
-    const rows = await query
-      .select('id')
-      .orderBy((asset) => asset.id.asc())
-      .limit(100)
-      .all();
+    const rows = await this.repository.scanDeleted(this.cursor);
     for (const row of rows) {
       try {
         await this.recoverOne(row.id);

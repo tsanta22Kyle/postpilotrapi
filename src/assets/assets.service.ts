@@ -9,6 +9,7 @@ import { BrandsService, type Transaction } from '../brands/brands.service.js';
 import { isUuid } from '../brands/brand-input.js';
 import { QueueService } from '../queues/queue.service.js';
 import { B2Storage } from './storage/b2-storage.js';
+import { AssetsRepository } from './assets.repository.js';
 import type { AssetUploadInput } from './asset-input.js';
 
 type AssetRecord = {
@@ -38,6 +39,7 @@ export class AssetsService {
     private readonly brands: BrandsService,
     private readonly storage: B2Storage,
     private readonly queue: QueueService,
+    private readonly repository: AssetsRepository,
   ) {}
   private ref(
     asset: AssetRecord,
@@ -52,9 +54,7 @@ export class AssetsService {
     includeDeleted = false,
   ) {
     if (!isUuid(id)) throw new BadRequestException('Invalid asset ID');
-    const asset = await tx.orm.public.Asset.where({ brandId, id })
-      .forNoKeyUpdate()
-      .first();
+    const asset = await this.repository.lockAsset(tx, brandId, id);
     if (!asset || (!includeDeleted && asset.deletedAt))
       throw new NotFoundException('Asset not found');
     return asset;
@@ -71,10 +71,7 @@ export class AssetsService {
         this.ref(asset),
         asset.originalVersionId,
       );
-      const thumbnail = await tx.orm.public.AssetVariant.where({
-        assetId: asset.id,
-        variant: 'thumbnail',
-      }).first();
+      const thumbnail = await this.repository.findThumbnail(tx, asset.id);
       if (thumbnail)
         thumbnailUrl = await this.storage.createReadUrl(
           this.ref(asset, 'thumbnail'),
@@ -112,19 +109,15 @@ export class AssetsService {
         300,
       );
       const expiresAt = new Date(Date.now() + 300_000);
-      const asset = await tx.orm.public.Asset.create({
+      const asset = await this.repository.create(
+        tx,
         id,
         brandId,
-        type: input.type,
-        filename: input.filename,
-        mimeType: input.mimeType,
-        sizeBytes: BigInt(input.sizeBytes),
-        tags: [],
-        status: 'UPLOADING',
-        uploadExpiresAt: expiresAt,
-        processingJobId: jobId,
-        processingRunAt: now,
-      });
+        jobId,
+        input,
+        expiresAt,
+        now,
+      );
       return {
         asset: await this.map(tx, asset),
         uploadUrl: signed.url,
@@ -163,23 +156,21 @@ export class AssetsService {
             'Uploaded object is missing or does not match the declared size and type',
           );
         const runAt = new Date();
-        const updated = await tx.orm.public.Asset.where({ id, brandId }).update(
-          {
-            status: 'PROCESSING',
-            originalVersionId: metadata.versionId,
-            processingRunAt: runAt,
-            updatedAt: runAt,
-          },
+        const updated = await this.repository.markProcessing(
+          tx,
+          id,
+          brandId,
+          metadata.versionId,
+          runAt,
         );
         if (!updated) throw new NotFoundException('Asset not found');
-        await tx.orm.public.DurableJob.create({
-          id: asset.processingJobId,
-          queue: 'assets',
-          operation: 'process',
-          recordId: id,
+        await this.repository.createJob(
+          tx,
+          asset.processingJobId,
+          'process',
+          id,
           runAt,
-          status: 'PENDING',
-        });
+        );
         return {
           asset: updated,
           intent: {
@@ -208,20 +199,7 @@ export class AssetsService {
     options: { type?: string; search?: string; cursor?: string; limit: number },
   ) {
     return this.brands.withAccess(subject, brandId, async (tx) => {
-      let query = tx.orm.public.Asset.where({ brandId, deletedAt: null });
-      if (options.type) query = query.where({ type: options.type });
-      if (options.search)
-        query = query.where((asset) =>
-          asset.filename.ilike(
-            `%${options.search!.replace(/[\\%_]/g, '\\$&')}%`,
-          ),
-        );
-      if (options.cursor)
-        query = query.where((asset) => asset.id.gt(options.cursor!));
-      const rows = await query
-        .orderBy((asset) => asset.id.asc())
-        .limit(options.limit + 1)
-        .all();
+      const rows = await this.repository.list(tx, brandId, options);
       const hasMore = rows.length > options.limit,
         page = rows.slice(0, options.limit);
       const data = [];
@@ -248,9 +226,7 @@ export class AssetsService {
           };
         if (asset.deletedAt)
           throw new ConflictException('Asset cleanup is not available');
-        const referenced = await tx.orm.public.PostAsset.where({ assetId: id })
-          .select('id')
-          .first();
+        const referenced = await this.repository.findReference(tx, id);
         if (referenced)
           throw new ConflictException('Asset is referenced by a post');
         const now = new Date(),
@@ -258,26 +234,9 @@ export class AssetsService {
           runAt = new Date(
             Math.max(now.getTime(), asset.uploadExpiresAt.getTime() + 60_000),
           );
-        await tx.orm.public.BrandKit.where({ brandId, logoAssetId: id }).update(
-          {
-            logoAssetId: null,
-            updatedAt: now,
-          },
-        );
-        await tx.orm.public.Asset.where({ id, brandId }).update({
-          deletedAt: now,
-          cleanupJobId: jobId,
-          cleanupRunAt: runAt,
-          updatedAt: now,
-        });
-        await tx.orm.public.DurableJob.create({
-          id: jobId,
-          queue: 'assets',
-          operation: 'cleanup',
-          recordId: id,
-          runAt,
-          status: 'PENDING',
-        });
+        await this.repository.clearBrandLogo(tx, brandId, id, now);
+        await this.repository.markDeleted(tx, id, brandId, jobId, runAt, now);
+        await this.repository.createJob(tx, jobId, 'cleanup', id, runAt);
         return {
           id: jobId,
           queue: 'assets' as const,

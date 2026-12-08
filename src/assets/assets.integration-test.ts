@@ -4,8 +4,12 @@ import { Readable } from 'node:stream';
 import sharp from 'sharp';
 import { DatabaseService } from '../core/database.service.js';
 import { AccountService } from '../account/account.service.js';
+import { AccountRepository } from '../account/account.repository.js';
 import { BrandsService } from '../brands/brands.service.js';
+import { BrandsRepository } from '../brands/brands.repository.js';
 import { AssetsService } from './assets.service.js';
+import { AssetsRepository } from './assets.repository.js';
+import { AssetsWorkerRepository } from './assets-worker.repository.js';
 import { AssetsProcessor } from './assets.processor.js';
 import { AssetsCleanupRecovery } from './assets-cleanup-recovery.js';
 
@@ -13,8 +17,8 @@ const url = process.env.IDENTITY_TEST_DATABASE_URL;
 describe.skipIf(!url)('assets on PostgreSQL', () => {
   it('generates real image variants only while the durable job retains its lease', async () => {
     const db = new DatabaseService({ getOrThrow: () => url } as never);
-    const account = new AccountService(db),
-      brands = new BrandsService(db);
+    const account = new AccountService(new AccountRepository(db)),
+      brands = new BrandsService(new BrandsRepository(db));
     const png = await sharp({
       create: { width: 4, height: 3, channels: 4, background: '#336699' },
     })
@@ -60,8 +64,13 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
       brands,
       storage as never,
       { schedule } as never,
+      new AssetsRepository(),
     );
-    const processor = new AssetsProcessor(db, storage as never, []);
+    const processor = new AssetsProcessor(
+      new AssetsWorkerRepository(db),
+      storage as never,
+      [],
+    );
     const owner = randomUUID();
     try {
       await account.receive({
@@ -189,7 +198,9 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
       await db.db.orm.public.DurableJob.where({ id: failedJob }).update({
         status: 'FAILED',
       });
-      const recovery = new AssetsCleanupRecovery(db);
+      const recovery = new AssetsCleanupRecovery(
+        new AssetsWorkerRepository(db),
+      );
       expect(await recovery.recoverOne(created.asset.id)).toBe(true);
       const recovered = await db.db.orm.public.Asset.where({
         id: created.asset.id,
@@ -211,8 +222,8 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
   });
   it('authorizes uploads, validates storage metadata, persists jobs and delays cleanup until signed PUT expiry', async () => {
     const db = new DatabaseService({ getOrThrow: () => url } as never);
-    const account = new AccountService(db),
-      brands = new BrandsService(db);
+    const account = new AccountService(new AccountRepository(db)),
+      brands = new BrandsService(new BrandsRepository(db));
     const storage = {
       createUpload: vi.fn().mockResolvedValue({
         url: 'https://upload.invalid/signed',
@@ -228,6 +239,7 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
       brands,
       storage as never,
       { schedule } as never,
+      new AssetsRepository(),
     );
     const owner = randomUUID(),
       outsider = randomUUID();
@@ -317,8 +329,8 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
   });
   it('marks invalid image FAILED only on a final attempt with a valid lease', async () => {
     const db = new DatabaseService({ getOrThrow: () => url } as never);
-    const account = new AccountService(db),
-      brands = new BrandsService(db);
+    const account = new AccountService(new AccountRepository(db)),
+      brands = new BrandsService(new BrandsRepository(db));
     const bytes = Buffer.from('not-an-image');
     const storage = {
       createUpload: vi.fn().mockResolvedValue({
@@ -344,8 +356,13 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
       brands,
       storage as never,
       { schedule: vi.fn().mockResolvedValue(undefined) } as never,
+      new AssetsRepository(),
     );
-    const processor = new AssetsProcessor(db, storage as never, []);
+    const processor = new AssetsProcessor(
+      new AssetsWorkerRepository(db),
+      storage as never,
+      [],
+    );
     const subject = randomUUID();
     try {
       await account.receive({
