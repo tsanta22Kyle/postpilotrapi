@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { isUuid, parsePagination } from '../brands/brand-input.js';
 import { BrandsService } from '../brands/brands.service.js';
-import { DatabaseService } from '../core/database.service.js';
+import { PublicationsRepository } from './publications.repository.js';
 import { assertCanCancel, assertCanRetry } from './publication-policy.js';
 import { validateSchedule } from './publication-input.js';
 
@@ -34,7 +34,7 @@ type Row = {
 @Injectable()
 export class PublicationsService {
   constructor(
-    private readonly database: DatabaseService,
+    private readonly repository: PublicationsRepository,
     private readonly brands: BrandsService,
   ) {}
   private map(row: Row, platform: string) {
@@ -90,32 +90,28 @@ export class PublicationsService {
     if (from && to && from >= to)
       throw new BadRequestException('Invalid date range');
     return this.brands.withAccess(subject, input.brandId, async (tx) => {
-      const posts = await tx.orm.public.Post.where({
-        brandId: input.brandId as string,
-      })
-        .select('id')
-        .all();
+      const posts = await this.repository.listPostIds(
+        tx,
+        input.brandId as string,
+      );
       if (!posts.length)
         return { data: [], page: { hasMore: false, nextCursor: null } };
-      let query = tx.orm.public.Publication.where((row) =>
-        row.postId.in(posts.map((p) => p.id)),
+      const rows = await this.repository.list(
+        tx,
+        posts.map((p) => p.id),
+        input.status as string | undefined,
+        from,
+        to,
+        cursor,
+        limit,
       );
-      if (input.status) query = query.where({ status: input.status as string });
-      if (from) query = query.where((row) => row.scheduledAt.gte(from));
-      if (to) query = query.where((row) => row.scheduledAt.lt(to));
-      if (cursor) query = query.where((row) => row.id.gt(cursor));
-      const rows = await query
-        .orderBy((row) => row.id.asc())
-        .limit(limit + 1)
-        .all();
       const hasMore = rows.length > limit,
         page = rows.slice(0, limit);
       const accounts = page.length
-        ? await tx.orm.public.SocialAccount.where((row) =>
-            row.id.in(page.map((p) => p.socialAccountId)),
+        ? await this.repository.listPlatforms(
+            tx,
+            page.map((p) => p.socialAccountId),
           )
-            .select('id', 'platform')
-            .all()
         : [];
       const platforms = new Map(
         accounts.map((account) => [account.id, account.platform]),
@@ -130,30 +126,20 @@ export class PublicationsService {
   }
   private async locate(id: string) {
     if (!isUuid(id)) throw new NotFoundException('Publication not found');
-    const row = await this.database.db.orm.public.Publication.where({ id })
-      .select('postId')
-      .first();
-    const post =
-      row &&
-      (await this.database.db.orm.public.Post.where({ id: row.postId })
-        .select('brandId')
-        .first());
+    const row = await this.repository.findPostId(id);
+    const post = row && (await this.repository.findPostBrandId(row.postId));
     if (!post) throw new NotFoundException('Publication not found');
     return post.brandId;
   }
   async get(subject: string, id: string) {
     const brandId = await this.locate(id);
     return this.brands.withAccess(subject, brandId, async (tx) => {
-      const row = await tx.orm.public.Publication.where({ id }).first();
+      const row = await this.repository.find(tx, id);
       const post =
-        row &&
-        (await tx.orm.public.Post.where({ id: row.postId, brandId }).first());
+        row && (await this.repository.findPost(tx, row.postId, brandId));
       const account =
         row &&
-        (await tx.orm.public.SocialAccount.where({
-          id: row.socialAccountId,
-          brandId,
-        }).first());
+        (await this.repository.findAccount(tx, row.socialAccountId, brandId));
       if (!row || !post || !account)
         throw new NotFoundException('Publication not found');
       return this.map(row, account.platform);
@@ -162,52 +148,32 @@ export class PublicationsService {
   async cancel(subject: string, id: string): Promise<void> {
     const brandId = await this.locate(id);
     await this.brands.withAccess(subject, brandId, async (tx) => {
-      const row = await tx.orm.public.Publication.where({ id })
-        .forNoKeyUpdate()
-        .first();
+      const row = await this.repository.lock(tx, id);
       const post =
-        row &&
-        (await tx.orm.public.Post.where({ id: row.postId, brandId }).first());
+        row && (await this.repository.findPost(tx, row.postId, brandId));
       if (!row || !post) throw new NotFoundException('Publication not found');
       assertCanCancel(row);
-      const job = await tx.orm.public.DurableJob.where({ id: row.jobId })
-        .forNoKeyUpdate()
-        .first();
+      const job = await this.repository.lockJob(tx, row.jobId);
       if (!job || !['PENDING', 'BLOCKED'].includes(job.status))
         throw new ConflictException('Publication cannot be cancelled');
-      await tx.orm.public.DurableJob.where({ id: row.jobId }).update({
-        status: 'CANCELLED',
-        updatedAt: new Date(),
-      });
-      await tx.orm.public.Publication.where({ id }).update({
-        status: 'CANCELLED',
-        updatedAt: new Date(),
-      });
+      await this.repository.cancelJob(tx, row.jobId);
+      await this.repository.cancel(tx, id);
     });
   }
   async retry(subject: string, id: string): Promise<never> {
     const brandId = await this.locate(id);
     return this.brands.withAccess(subject, brandId, async (tx) => {
-      const attempt = await tx.orm.public.Publication.where({ id })
-        .forNoKeyUpdate()
-        .first();
+      const attempt = await this.repository.lock(tx, id);
       const post =
         attempt &&
-        (await tx.orm.public.Post.where({
-          id: attempt.postId,
-          brandId,
-          deletedAt: null,
-        })
-          .forShare()
-          .first());
+        (await this.repository.lockRetryPost(tx, attempt.postId, brandId));
       const account =
         attempt &&
-        (await tx.orm.public.SocialAccount.where({
-          id: attempt.socialAccountId,
+        (await this.repository.lockRetryAccount(
+          tx,
+          attempt.socialAccountId,
           brandId,
-        })
-          .forShare()
-          .first());
+        ));
       if (!attempt || !post || !account)
         throw new NotFoundException('Publication not found');
       assertCanRetry(attempt);

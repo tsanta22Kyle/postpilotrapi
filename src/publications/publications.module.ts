@@ -14,6 +14,7 @@ import type { Request } from 'express';
 import { BrandsModule } from '../brands/brands.module.js';
 import { CoreModule } from '../core/core.module.js';
 import { PublicationsService } from './publications.service.js';
+import { PublicationsRepository } from './publications.repository.js';
 type AuthenticatedRequest = Request & { auth: { subject: string } };
 @Controller()
 export class PublicationsController {
@@ -55,6 +56,6 @@ export class PublicationsController {
 @Module({
   imports: [CoreModule, BrandsModule],
   controllers: [PublicationsController],
-  providers: [PublicationsService],
+  providers: [PublicationsService, PublicationsRepository],
 })
 export class PublicationsModule {}

@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { AccountService } from '../account/account.service.js';
+import { AccountRepository } from '../account/account.repository.js';
 import { BrandsService } from '../brands/brands.service.js';
+import { BrandsRepository } from '../brands/brands.repository.js';
 import { DatabaseService } from '../core/database.service.js';
 import { PublicationsService } from './publications.service.js';
+import { PublicationsRepository } from './publications.repository.js';
 
 const url = process.env.IDENTITY_TEST_DATABASE_URL;
 describe.skipIf(!url)('publications on PostgreSQL', () => {
   it('isolates brands and cancels an undispatched job atomically', async () => {
     const database = new DatabaseService({ getOrThrow: () => url } as never);
-    const accounts = new AccountService(database),
-      brands = new BrandsService(database),
-      publications = new PublicationsService(database, brands);
+    const accounts = new AccountService(new AccountRepository(database)),
+      brands = new BrandsService(new BrandsRepository(database)),
+      publications = new PublicationsService(
+        new PublicationsRepository(database),
+        brands,
+      );
     const owner = randomUUID(),
       stranger = randomUUID(),
       jobId = randomUUID();
