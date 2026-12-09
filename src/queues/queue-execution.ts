@@ -51,6 +51,64 @@ export class QueueExecution {
     }
   }
 
+  /** Record cancellation or failure while rejecting work that has lost its lease. */
+  private async handleFailure(
+    error: unknown,
+    claim: {
+      jobId: string;
+      token: string;
+      fence: bigint;
+      attemptNumber: number;
+      maxAttempts: number;
+      lost: boolean;
+      cancellationObserved: boolean;
+    },
+  ): Promise<void> {
+    const {
+      jobId,
+      token,
+      fence,
+      attemptNumber,
+      maxAttempts,
+      lost,
+      cancellationObserved,
+    } = claim;
+    if (lost || error instanceof LeaseLost) throw new Error('Job lease lost');
+    if (error instanceof StateUnavailable)
+      throw new Error('Job state unavailable');
+    if (
+      error instanceof CancellationRequested ||
+      (cancellationObserved &&
+        error instanceof Error &&
+        error.name === 'AbortError')
+    ) {
+      let cancelled: boolean;
+      try {
+        cancelled = await this.withAvailableState(() =>
+          this.store.cancelClaim(jobId, token, fence),
+        );
+      } catch {
+        throw new Error('Job state unavailable');
+      }
+      if (!cancelled) throw new Error('Job lease lost');
+      return;
+    }
+    if (error instanceof HandlerUnavailable)
+      throw new UnrecoverableError('Background job handler unavailable');
+    const terminal = attemptNumber >= maxAttempts;
+    let failed: boolean;
+    try {
+      failed = await this.withAvailableState(() =>
+        this.store.fail(jobId, token, fence, terminal, 'HANDLER_FAILED'),
+      );
+    } catch {
+      throw new Error('Job state unavailable');
+    }
+    if (!failed) throw new Error('Job lease lost');
+    if (terminal) throw new UnrecoverableError('Background job failed');
+    throw new Error('Background job failed');
+  }
+
   async execute(queue: QueueName, job: Job<QueuePayload>): Promise<void> {
     const jobId = getValidatedJobId(job);
     const token = randomUUID();
@@ -150,40 +208,15 @@ export class QueueExecution {
     } catch (error) {
       clearInterval(timer);
       if (heartbeat) await heartbeat;
-      if (lost || error instanceof LeaseLost) throw new Error('Job lease lost');
-      if (error instanceof StateUnavailable)
-        throw new Error('Job state unavailable');
-      if (
-        error instanceof CancellationRequested ||
-        (cancellationObserved &&
-          error instanceof Error &&
-          error.name === 'AbortError')
-      ) {
-        let cancelled: boolean;
-        try {
-          cancelled = await this.withAvailableState(() =>
-            this.store.cancelClaim(jobId, token, fence),
-          );
-        } catch {
-          throw new Error('Job state unavailable');
-        }
-        if (!cancelled) throw new Error('Job lease lost');
-        return;
-      }
-      if (error instanceof HandlerUnavailable)
-        throw new UnrecoverableError('Background job handler unavailable');
-      const terminal = attemptNumber >= maxAttempts;
-      let failed: boolean;
-      try {
-        failed = await this.withAvailableState(() =>
-          this.store.fail(jobId, token, fence, terminal, 'HANDLER_FAILED'),
-        );
-      } catch {
-        throw new Error('Job state unavailable');
-      }
-      if (!failed) throw new Error('Job lease lost');
-      if (terminal) throw new UnrecoverableError('Background job failed');
-      throw new Error('Background job failed');
+      await this.handleFailure(error, {
+        jobId,
+        token,
+        fence,
+        attemptNumber,
+        maxAttempts,
+        lost,
+        cancellationObserved,
+      });
     } finally {
       clearInterval(timer);
     }
