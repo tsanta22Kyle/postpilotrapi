@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented identity webhook signature verification.
+
 - Separated TikTok HTTP error classification and response decoding.
 
 - Separated planning transition and approved post edit rules.
