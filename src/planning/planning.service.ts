@@ -87,14 +87,14 @@ export class PlanningService {
       updatedAt: plan.updatedAt,
     };
   }
-  async get(subject: string, campaignId: string) {
+  get(subject: string, campaignId: string) {
     return this.withCampaign(subject, campaignId, async (tx) => {
       const plan = await this.repository.find(tx, campaignId);
       if (!plan) throw new NotFoundException('Planning not found');
       return this.map(plan);
     });
   }
-  async save(subject: string, campaignId: string, input: PlanningInput) {
+  save(subject: string, campaignId: string, input: PlanningInput) {
     return this.withCampaign(subject, campaignId, async (tx, campaign) => {
       if (!['DRAFT', 'PLANNING', 'PLANNING_READY'].includes(campaign.status))
         throw new ConflictException('Campaign planning cannot be edited');
@@ -143,7 +143,7 @@ export class PlanningService {
       return this.map(saved);
     });
   }
-  async approve(subject: string, campaignId: string) {
+  approve(subject: string, campaignId: string) {
     return this.withCampaign(subject, campaignId, async (tx, campaign) => {
       const plan = await this.repository.lock(tx, campaignId);
       if (!plan) throw new NotFoundException('Planning not found');
