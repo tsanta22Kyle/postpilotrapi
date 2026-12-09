@@ -64,15 +64,17 @@ const fail = (): never => {
   throw new BadRequestException('Invalid publication request');
 };
 
+/** Enforce TikTok disclosure and commercial content restrictions. */
 function validateTikTokDisclosure(option: Record<string, unknown>): void {
   if (
     option.commercialContent !== (option.brandContent || option.brandOrganic) ||
     (option.commercialContent &&
       (!option.brandedPolicyConfirmed || option.privacyLevel === 'SELF_ONLY'))
   )
-    return fail();
+    fail();
 }
 
+/** Validate required creator choices and consent for TikTok. */
 function validateTikTokOption(option: Record<string, unknown>): void {
   if (
     !allowed(option, tiktokKeys) ||
@@ -80,17 +82,18 @@ function validateTikTokOption(option: Record<string, unknown>): void {
     !nonempty(option.privacyLevel) ||
     tiktokBools.some((key) => typeof option[key] !== 'boolean')
   )
-    return fail();
+    fail();
   if (
     option.consentGiven !== true ||
     option.musicUsageConfirmed !== true ||
     !Number.isSafeInteger(option.coverIndex) ||
     (option.coverIndex as number) < 0
   )
-    return fail();
+    fail();
   validateTikTokDisclosure(option);
 }
 
+/** Check that each destination choice refers to one selected account. */
 function validateDestinationOption(
   option: unknown,
   ids: string[],
@@ -102,17 +105,17 @@ function validateDestinationOption(
     !ids.includes(option.socialAccountId) ||
     seen.has(option.socialAccountId)
   )
-    return fail();
+    fail();
   seen.add(option.socialAccountId);
   if (option.platform === 'PINTEREST') {
     if (
       !allowed(option, ['socialAccountId', 'platform', 'boardId']) ||
       !nonempty(option.boardId)
     )
-      return fail();
+      fail();
     return;
   }
-  if (option.platform !== 'TIKTOK') return fail();
+  if (option.platform !== 'TIKTOK') fail();
   validateTikTokOption(option);
 }
 

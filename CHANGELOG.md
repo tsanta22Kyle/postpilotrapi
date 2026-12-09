@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified publication destination validation and its error-only paths.
+
 - Clarified identity webhook validation with separate envelope and email checks.
 
 - Simplified account profile validation with named, documented checks while preserving existing errors.
