@@ -10,6 +10,7 @@ describe('TikTok creator information', () => {
       commentDisabled: false,
     });
     const accounts = {
+      // Match the asynchronous dependency contract. skipcq: JS-0116
       withConnectedAccount: vi.fn(async (_subject, _id, _platform, callback) =>
         callback({ accessToken: 'secret' }),
       ),

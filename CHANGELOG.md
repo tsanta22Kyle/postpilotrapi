@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented async test doubles for tiktok.
+
 - Documented async test doubles for queues.
 
 - Documented async test doubles for pinterest.
