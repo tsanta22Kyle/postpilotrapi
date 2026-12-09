@@ -44,6 +44,22 @@ function id(value: string): string {
 function check(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
 }
+
+/** Add pending destinations without reopening a completed publication. */
+function addPendingDestinations(
+  record: QuotaRecord,
+  destinationIds: string[],
+): void {
+  for (const destinationId of destinationIds) {
+    const existing = record.destinations.find(
+      (destination) => destination.id === destinationId,
+    );
+    if (existing && existing.state !== 'PENDING')
+      throw new Error('Publication already completed');
+    if (!existing)
+      record.destinations.push({ id: destinationId, state: 'PENDING' });
+  }
+}
 /** Not wired: this requires an actual serializing durable store and trusted worker outcomes. */
 export class QuotaCoordinator {
   constructor(
@@ -109,15 +125,7 @@ export class QuotaCoordinator {
         timezone: null,
         destinations: [],
       };
-      for (const destinationId of ids) {
-        const previous = record.destinations.find(
-          (destination) => destination.id === destinationId,
-        );
-        if (previous && previous.state !== 'PENDING')
-          throw new Error('Publication already completed');
-        if (!previous)
-          record.destinations.push({ id: destinationId, state: 'PENDING' });
-      }
+      addPendingDestinations(record, ids);
       if (record.state === 'RELEASED') record.state = 'RESERVED';
       await tx.save(record);
     });

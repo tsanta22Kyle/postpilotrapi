@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified pending publication handling in quota reservations.
+
 - Clarified validation of immutable monthly billing consumption records.
 
 - Clarified AI text input size checks independently from output schema validation.
