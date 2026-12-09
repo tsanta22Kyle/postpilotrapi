@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated TikTok response envelope validation from network requests.
+
 - Separated Pinterest response error classification from request handling.
 
 - Separated post transition and edit rules from persistence updates.

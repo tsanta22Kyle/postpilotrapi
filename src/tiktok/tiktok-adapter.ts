@@ -118,6 +118,35 @@ export class TikTokAdapter implements SocialProvider {
     }).toString();
     return url.toString();
   }
+  /** Validate TikTok response envelopes and preserve uncertain outcomes. */
+  private parseResponseData(
+    data: Record<string, unknown>,
+    effect: boolean,
+    envelope: boolean,
+  ): Record<string, unknown> {
+    if (!envelope) {
+      if ('error' in data) throw new TikTokFailure('REJECTED', false);
+      return data;
+    }
+    const err = data.error as Record<string, unknown> | undefined;
+    if (!err || typeof err !== 'object' || typeof err.code !== 'string')
+      throw new TikTokFailure(
+        effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !effect,
+      );
+    if (err.code !== 'ok') {
+      if (err.code === 'rate_limit_exceeded')
+        throw new TikTokFailure('RATE_LIMITED', true);
+      throw new TikTokFailure('REJECTED', false);
+    }
+    if (!data.data || typeof data.data !== 'object' || Array.isArray(data.data))
+      throw new TikTokFailure(
+        effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !effect,
+      );
+    return data.data as Record<string, unknown>;
+  }
+
   private async request(
     path: string,
     init: RequestInit,
@@ -161,27 +190,7 @@ export class TikTokAdapter implements SocialProvider {
         !effect,
       );
     }
-    if (!envelope) {
-      if ('error' in data) throw new TikTokFailure('REJECTED', false);
-      return data;
-    }
-    const err = data.error as Record<string, unknown> | undefined;
-    if (!err || typeof err !== 'object' || typeof err.code !== 'string')
-      throw new TikTokFailure(
-        effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
-        !effect,
-      );
-    if (err.code !== 'ok') {
-      if (err.code === 'rate_limit_exceeded')
-        throw new TikTokFailure('RATE_LIMITED', true);
-      throw new TikTokFailure('REJECTED', false);
-    }
-    if (!data.data || typeof data.data !== 'object' || Array.isArray(data.data))
-      throw new TikTokFailure(
-        effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
-        !effect,
-      );
-    return data.data as Record<string, unknown>;
+    return this.parseResponseData(data, effect, envelope);
   }
   private async token(params: URLSearchParams) {
     params.set('client_key', this.config.clientKey);
