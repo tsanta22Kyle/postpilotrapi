@@ -83,25 +83,30 @@ export class GenerationsService {
       throw error;
     }
   }
+  /** Reconcile generation cancellation with the durable job state. */
+  private async reconcileCancellation(
+    tx: Transaction,
+    id: string,
+    row: GenerationRow,
+  ): Promise<GenerationRow> {
+    if (row.status !== 'CANCELLATION_REQUESTED') return row;
+    const job = await this.repository.lockJob(tx, row.jobId, id);
+    const current = await this.repository.lockGeneration(tx, id);
+    if (!current) throw new NotFoundException('Generation not found');
+    if (
+      current.status !== 'CANCELLATION_REQUESTED' ||
+      job?.status !== 'CANCELLED'
+    )
+      return current;
+    return (
+      (await this.repository.cancelGeneration(tx, id, 'CANCELLED')) ?? current
+    );
+  }
+
   get(subject: string, id: string) {
-    return this.withGeneration(subject, id, async (tx, row) => {
-      if (row.status !== 'CANCELLATION_REQUESTED') return this.map(row);
-      const job = await this.repository.lockJob(tx, row.jobId, id);
-      const current = await this.repository.lockGeneration(tx, id);
-      if (!current) throw new NotFoundException('Generation not found');
-      if (
-        current.status === 'CANCELLATION_REQUESTED' &&
-        job?.status === 'CANCELLED'
-      ) {
-        const updated = await this.repository.cancelGeneration(
-          tx,
-          id,
-          'CANCELLED',
-        );
-        if (updated) return this.map(updated);
-      }
-      return this.map(current);
-    });
+    return this.withGeneration(subject, id, async (tx, row) =>
+      this.map(await this.reconcileCancellation(tx, id, row)),
+    );
   }
   cancel(subject: string, id: string) {
     return this.withGeneration(subject, id, async (tx, row) => {
