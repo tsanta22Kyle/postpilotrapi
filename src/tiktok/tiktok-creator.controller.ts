@@ -11,12 +11,14 @@ import { SocialProviderRegistry } from '../social-accounts/social-provider.js';
 import type { TikTokAdapter } from './tiktok-adapter.js';
 
 type AuthenticatedRequest = Request & { auth: { subject: string } };
+/** Expose creator publication settings for an authorized TikTok account. */
 @Controller('social-accounts/:socialAccountId/tiktok-creator-info')
 export class TikTokCreatorController {
   constructor(
     private readonly accounts: SocialAccountsService,
     private readonly providers: SocialProviderRegistry,
   ) {}
+  /** Retrieve the creator settings needed to choose publication options. */
   @Get()
   // Keep provider lookup errors as promise rejections. skipcq: JS-0116
   async get(

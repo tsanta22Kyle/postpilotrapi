@@ -5,6 +5,7 @@ import { SocialProviderRegistry } from '../social-accounts/social-provider.js';
 import { TikTokAdapter } from './tiktok-adapter.js';
 import { TikTokCreatorController } from './tiktok-creator.controller.js';
 
+/** Register the TikTok adapter when this module is initialized. */
 @Injectable()
 export class TikTokRegistration implements OnModuleInit {
   constructor(

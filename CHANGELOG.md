@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented tiktok responsibilities and behavior.
+
 - Documented social-accounts responsibilities and behavior.
 
 - Documented queues responsibilities and behavior.

@@ -3,6 +3,7 @@ import type {
   SocialProvider,
 } from '../social-accounts/social-provider.js';
 
+/** Classify TikTok failures without exposing provider response details. */
 export class TikTokFailure extends Error {
   constructor(
     readonly code:
@@ -149,6 +150,7 @@ function parseCreatorInfo(data: Record<string, unknown>) {
   };
 }
 
+/** Provide TikTok OAuth and photo publishing operations. */
 export class TikTokAdapter implements SocialProvider {
   private readonly prefix: URL;
   constructor(
@@ -169,6 +171,7 @@ export class TikTokAdapter implements SocialProvider {
     )
       throw new Error('Invalid TikTok configuration');
   }
+  /** Build the TikTok authorization URL with validated OAuth inputs. */
   // Preserve asynchronous rejection for provider input errors. skipcq: JS-0116
   async authorizationUrl(input: {
     state: string;
@@ -279,6 +282,7 @@ export class TikTokAdapter implements SocialProvider {
     const data = await this.parseJsonResponse(response, effect);
     return this.parseResponseData(data, effect, envelope);
   }
+  /** Request an OAuth token and validate the returned credentials. */
   private async token(params: URLSearchParams) {
     params.set('client_key', this.config.clientKey);
     params.set('client_secret', this.config.clientSecret);
@@ -303,6 +307,7 @@ export class TikTokAdapter implements SocialProvider {
       permissions: result.scope.split(',').filter(Boolean),
     };
   }
+  /** Exchange the authorization code and retrieve the connected creator identity. */
   async exchange(input: {
     code: string;
     codeVerifier: string;
@@ -340,6 +345,7 @@ export class TikTokAdapter implements SocialProvider {
       permissions: token.permissions,
     };
   }
+  /** Refresh TikTok credentials using the supplied refresh token. */
   async refresh(refreshToken: string) {
     if (!string(refreshToken) || /\s/.test(refreshToken))
       throw new TikTokFailure('INVALID_INPUT', false);
@@ -351,6 +357,7 @@ export class TikTokAdapter implements SocialProvider {
     );
     return token;
   }
+  /** Retrieve the creator privacy and comment settings required before publication. */
   async creatorInfo(accessToken: string) {
     const data = await this.request(
       '/post/publish/creator_info/query/',
@@ -453,6 +460,7 @@ export class TikTokAdapter implements SocialProvider {
       throw new TikTokFailure('INVALID_INPUT', false);
   }
 
+  /** Submit validated photos and creator choices for direct publication. */
   async publishPhoto(
     input: PhotoPublication,
   ): Promise<{ publishId: string; status: 'PROCESSING' }> {
@@ -498,6 +506,7 @@ export class TikTokAdapter implements SocialProvider {
       throw new TikTokFailure('UNKNOWN_OUTCOME', false);
     return { publishId: result.publish_id, status: 'PROCESSING' };
   }
+  /** Fetch the processing state of a submitted TikTok publication. */
   async status(accessToken: string, publishId: string) {
     if (!string(publishId, 255))
       throw new TikTokFailure('INVALID_INPUT', false);
