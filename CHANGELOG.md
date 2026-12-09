@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified identity webhook validation with separate envelope and email checks.
+
 - Simplified account profile validation with named, documented checks while preserving existing errors.
 
 - Removed redundant async wrappers where services directly return an existing asynchronous authorization operation.

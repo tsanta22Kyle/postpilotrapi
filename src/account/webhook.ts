@@ -20,35 +20,46 @@ export function verifyWebhook(
   return timingSafeEqual(expected, Buffer.from(signature, 'hex'));
 }
 
+/** Parse a signed webhook body after signature verification. */
 export function parseIdentityEvent(body: Buffer): IdentityEvent {
   try {
     const event: unknown = JSON.parse(body.toString('utf8'));
     if (!event || typeof event !== 'object' || Array.isArray(event))
       throw new Error();
     const eventFields = event as Record<string, unknown>;
-    if (
-      Object.keys(eventFields).some(
-        (key) =>
-          !['eventId', 'version', 'type', 'subject', 'email'].includes(key),
-      ) ||
-      typeof eventFields.eventId !== 'string' ||
-      !uuid.test(eventFields.eventId) ||
-      typeof eventFields.subject !== 'string' ||
-      !uuid.test(eventFields.subject) ||
-      !Number.isSafeInteger(eventFields.version) ||
-      (eventFields.version as number) < 1 ||
-      !['identity.upsert', 'identity.delete'].includes(
-        eventFields.type as string,
-      ) ||
-      (eventFields.type === 'identity.upsert' &&
-        (typeof eventFields.email !== 'string' ||
-          eventFields.email.length > 320 ||
-          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(eventFields.email))) ||
-      (eventFields.email !== undefined && typeof eventFields.email !== 'string')
-    )
+    if (!hasValidIdentityFields(eventFields) || !hasValidEmail(eventFields))
       throw new Error();
     return eventFields as unknown as IdentityEvent;
   } catch {
     throw new BadRequestException('Invalid identity event');
   }
+}
+
+/** Check the event envelope and the identities it references. */
+function hasValidIdentityFields(fields: Record<string, unknown>): boolean {
+  return (
+    !Object.keys(fields).some(
+      (key) =>
+        !['eventId', 'version', 'type', 'subject', 'email'].includes(key),
+    ) &&
+    typeof fields.eventId === 'string' &&
+    uuid.test(fields.eventId) &&
+    typeof fields.subject === 'string' &&
+    uuid.test(fields.subject) &&
+    Number.isSafeInteger(fields.version) &&
+    (fields.version as number) >= 1 &&
+    ['identity.upsert', 'identity.delete'].includes(fields.type as string)
+  );
+}
+
+/** Require a valid email for upserts and permit an omitted email for deletes. */
+function hasValidEmail(fields: Record<string, unknown>): boolean {
+  if (fields.email !== undefined && typeof fields.email !== 'string')
+    return false;
+  if (fields.type !== 'identity.upsert') return true;
+  return (
+    typeof fields.email === 'string' &&
+    fields.email.length <= 320 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email)
+  );
 }
