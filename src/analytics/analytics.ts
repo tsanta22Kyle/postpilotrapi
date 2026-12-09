@@ -51,7 +51,7 @@ function timezone(value: string): boolean {
   )
     return false;
   try {
-    new Intl.DateTimeFormat('en', { timeZone: value });
+    new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions();
     return true;
   } catch {
     return false;
@@ -80,11 +80,10 @@ function metrics(
     result.reach = { value: rows[0].reach, complete: coverageComplete };
   return result;
 }
-/** Pure aggregation; callers authorize the brand and establish coverage before calling. */
-export function aggregateSnapshots(
+function assertValidQuery(
   query: AnalyticsQuery,
   snapshots: readonly AnalyticsSnapshot[],
-) {
+): void {
   if (
     !query ||
     typeof query.brandId !== 'string' ||
@@ -97,31 +96,52 @@ export function aggregateSnapshots(
     !Array.isArray(snapshots)
   )
     throw new Error('Invalid analytics query');
+}
+function assertValidSnapshot(
+  row: AnalyticsSnapshot,
+  query: AnalyticsQuery,
+): void {
+  if (
+    !date(row.date) ||
+    !timezone(row.timezone) ||
+    row.timezone !== query.timezone ||
+    typeof row.publicationId !== 'string' ||
+    !row.publicationId ||
+    !platforms.has(row.platform)
+  )
+    throw new Error('Invalid analytics snapshot');
+}
+function assertValidCounts(row: AnalyticsSnapshot): void {
+  for (const value of [row.impressions, row.engagements, row.reach])
+    if (value !== undefined && (!Number.isSafeInteger(value) || value < 0))
+      throw new Error('Invalid analytics count');
+}
+function assertNoConflict(
+  previous: AnalyticsSnapshot | undefined,
+  row: AnalyticsSnapshot,
+): void {
+  if (
+    previous &&
+    (previous.impressions !== row.impressions ||
+      previous.engagements !== row.engagements ||
+      previous.reach !== row.reach)
+  )
+    throw new Error('Conflicting analytics snapshot');
+}
+/** Pure aggregation; callers authorize the brand and establish coverage before calling. */
+export function aggregateSnapshots(
+  query: AnalyticsQuery,
+  snapshots: readonly AnalyticsSnapshot[],
+) {
+  assertValidQuery(query, snapshots);
   const unique = new Map<string, AnalyticsSnapshot>();
   for (const row of snapshots) {
     if (!row || row.brandId !== query.brandId) continue;
-    if (
-      !date(row.date) ||
-      !timezone(row.timezone) ||
-      row.timezone !== query.timezone ||
-      typeof row.publicationId !== 'string' ||
-      !row.publicationId ||
-      !platforms.has(row.platform)
-    )
-      throw new Error('Invalid analytics snapshot');
+    assertValidSnapshot(row, query);
     if (row.date < query.from || row.date > query.to) continue;
-    for (const value of [row.impressions, row.engagements, row.reach])
-      if (value !== undefined && (!Number.isSafeInteger(value) || value < 0))
-        throw new Error('Invalid analytics count');
+    assertValidCounts(row);
     const key = JSON.stringify([row.platform, row.publicationId, row.date]);
-    const previous = unique.get(key);
-    if (
-      previous &&
-      (previous.impressions !== row.impressions ||
-        previous.engagements !== row.engagements ||
-        previous.reach !== row.reach)
-    )
-      throw new Error('Conflicting analytics snapshot');
+    assertNoConflict(unique.get(key), row);
     unique.set(key, row);
   }
   const rows = [...unique.values()];
