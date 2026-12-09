@@ -121,6 +121,7 @@ export class B2Storage {
     };
   }
 
+  // Preserve promise rejections for synchronous validation or storage errors. skipcq: JS-0116
   async createReadUrl(
     ref: AssetObjectRef,
     versionId: string,
@@ -141,6 +142,7 @@ export class B2Storage {
   }
 
   /** Internal consumer: inspect length and enforce a bounded read before processing. */
+  // Preserve promise rejections for synchronous validation or storage errors. skipcq: JS-0116
   async openRead(ref: AssetObjectRef, versionId: string, signal?: AbortSignal) {
     const key = assetObjectKey(ref);
     validateVersion(versionId);
