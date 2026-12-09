@@ -40,6 +40,24 @@ function parseFilterDate(value: unknown): Date | undefined {
   return new Date(value);
 }
 
+/** Retry only approved posts on connected, unexpired accounts with a token. */
+function assertRetryDestination(
+  post: { status: string },
+  account: {
+    status: string;
+    tokenEncrypted: string | null;
+    expiresAt: Date | null;
+  },
+): void {
+  if (
+    post.status !== 'APPROVED' ||
+    account.status !== 'CONNECTED' ||
+    !account.tokenEncrypted ||
+    (account.expiresAt && account.expiresAt <= new Date())
+  )
+    throw new ConflictException('Publication cannot be retried');
+}
+
 @Injectable()
 export class PublicationsService {
   constructor(
@@ -185,13 +203,7 @@ export class PublicationsService {
       if (!attempt || !post || !account)
         throw new NotFoundException('Publication not found');
       assertCanRetry(attempt);
-      if (
-        post.status !== 'APPROVED' ||
-        account.status !== 'CONNECTED' ||
-        !account.tokenEncrypted ||
-        (account.expiresAt && account.expiresAt <= new Date())
-      )
-        throw new ConflictException('Publication cannot be retried');
+      assertRetryDestination(post, account);
       // Provenance, reservation and dispatch are not yet available; never create a false attempt.
       throw new NotImplementedException('Publication retry is not available');
     });

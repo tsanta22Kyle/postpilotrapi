@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated publication retry eligibility checks.
+
 - Clarified destination and consent validation.
 
 - Separated post reference asset validation.
