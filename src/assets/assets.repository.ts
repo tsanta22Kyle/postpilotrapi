@@ -73,12 +73,12 @@ export class AssetsRepository {
   ) {
     let query = tx.orm.public.Asset.where({ brandId, deletedAt: null });
     if (options.type) query = query.where({ type: options.type });
-    if (options.search)
+    const { search, cursor } = options;
+    if (search)
       query = query.where((asset) =>
-        asset.filename.ilike(`%${options.search!.replace(/[\\%_]/g, '\\$&')}%`),
+        asset.filename.ilike(`%${search.replace(/[\\%_]/g, '\\$&')}%`),
       );
-    if (options.cursor)
-      query = query.where((asset) => asset.id.gt(options.cursor!));
+    if (cursor) query = query.where((asset) => asset.id.gt(cursor));
     return query
       .orderBy((asset) => asset.id.asc())
       .limit(options.limit + 1)

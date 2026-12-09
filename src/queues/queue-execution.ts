@@ -38,6 +38,7 @@ export class QueueExecution {
       Object.keys(job.data).some((key) => key !== 'jobId')
     )
       throw new UnrecoverableError('Invalid background job');
+    const jobId = job.id;
     const token = randomUUID();
     const state = async <T>(operation: () => Promise<T>): Promise<T> => {
       try {
@@ -49,7 +50,7 @@ export class QueueExecution {
     let claim;
     try {
       claim = await state(() =>
-        this.store.claim(job.id!, queue, token, LEASE_MS),
+        this.store.claim(jobId, queue, token, LEASE_MS),
       );
     } catch {
       throw new Error('Job state unavailable');
@@ -69,7 +70,7 @@ export class QueueExecution {
       let status;
       try {
         status = await state(() =>
-          this.store.checkpoint(job.id!, token, fence, LEASE_MS),
+          this.store.checkpoint(jobId, token, fence, LEASE_MS),
         );
       } catch {
         lost = true;
@@ -109,7 +110,7 @@ export class QueueExecution {
         if (
           !(await state(() =>
             this.store.fail(
-              job.id!,
+              jobId,
               token,
               fence,
               true,
@@ -121,7 +122,7 @@ export class QueueExecution {
         throw new HandlerUnavailable();
       }
       const context: QueueHandlerContext = {
-        jobId: job.id,
+        jobId,
         recordId: claim.job.recordId,
         fence,
         attemptNumber,
@@ -134,7 +135,7 @@ export class QueueExecution {
       if (heartbeat) await heartbeat;
       if (
         lost ||
-        !(await state(() => this.store.complete(job.id!, token, fence)))
+        !(await state(() => this.store.complete(jobId, token, fence)))
       )
         throw new LeaseLost();
     } catch (error) {
@@ -152,7 +153,7 @@ export class QueueExecution {
         let cancelled: boolean;
         try {
           cancelled = await state(() =>
-            this.store.cancelClaim(job.id!, token, fence),
+            this.store.cancelClaim(jobId, token, fence),
           );
         } catch {
           throw new Error('Job state unavailable');
@@ -166,7 +167,7 @@ export class QueueExecution {
       let failed: boolean;
       try {
         failed = await state(() =>
-          this.store.fail(job.id!, token, fence, terminal, 'HANDLER_FAILED'),
+          this.store.fail(jobId, token, fence, terminal, 'HANDLER_FAILED'),
         );
       } catch {
         throw new Error('Job state unavailable');

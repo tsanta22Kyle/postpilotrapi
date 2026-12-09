@@ -63,12 +63,10 @@ export class PostsRepository {
     else query = query.where((post) => post.status.neq('ARCHIVED'));
     if (filters.campaignId)
       query = query.where({ campaignId: filters.campaignId });
-    if (filters.from)
-      query = query.where((post) => post.plannedAt.gte(filters.from!));
-    if (filters.to)
-      query = query.where((post) => post.plannedAt.lt(filters.to!));
-    if (filters.cursor)
-      query = query.where((post) => post.id.gt(filters.cursor!));
+    const { from, to, cursor } = filters;
+    if (from) query = query.where((post) => post.plannedAt.gte(from));
+    if (to) query = query.where((post) => post.plannedAt.lt(to));
+    if (cursor) query = query.where((post) => post.id.gt(cursor));
     return query
       .orderBy((post) => post.id.asc())
       .limit(filters.limit + 1)

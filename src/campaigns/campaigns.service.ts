@@ -103,7 +103,10 @@ export class CampaignsService {
       const page = items.slice(0, limit);
       return {
         data: page.map((item) => this.map(item)),
-        page: { hasMore, nextCursor: hasMore ? page.at(-1)!.id : null },
+        page: {
+          hasMore,
+          nextCursor: hasMore ? (page.at(-1)?.id ?? null) : null,
+        },
       };
     });
   }

@@ -94,7 +94,10 @@ export class BrandsService {
       const page = brands.slice(0, limit);
       return {
         data: page.map((brand) => this.map(brand, roles.get(brand.id))),
-        page: { hasMore, nextCursor: hasMore ? page.at(-1)!.id : null },
+        page: {
+          hasMore,
+          nextCursor: hasMore ? (page.at(-1)?.id ?? null) : null,
+        },
       };
     });
   }

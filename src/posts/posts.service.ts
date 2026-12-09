@@ -123,7 +123,10 @@ export class PostsService {
         data: page.map((post) =>
           this.map(post, designIds.get(post.id) ?? null),
         ),
-        page: { hasMore, nextCursor: hasMore ? page.at(-1)!.id : null },
+        page: {
+          hasMore,
+          nextCursor: hasMore ? (page.at(-1)?.id ?? null) : null,
+        },
       };
     });
   }

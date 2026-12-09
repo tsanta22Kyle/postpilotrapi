@@ -63,9 +63,10 @@ function metrics(
 ): Metrics {
   const result: Metrics = {};
   for (const key of ['impressions', 'engagements'] as const) {
-    const values = rows.flatMap((row) =>
-      row[key] === undefined ? [] : [row[key]!],
-    );
+    const values = rows.flatMap((row) => {
+      const value = row[key];
+      return value === undefined ? [] : [value];
+    });
     if (!values.length) continue;
     const value = values.reduce((sum, current) => sum + current, 0);
     if (!Number.isSafeInteger(value))

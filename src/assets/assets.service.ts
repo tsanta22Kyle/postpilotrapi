@@ -206,7 +206,10 @@ export class AssetsService {
       for (const asset of page) data.push(await this.map(tx, asset));
       return {
         data,
-        page: { hasMore, nextCursor: hasMore ? page.at(-1)!.id : null },
+        page: {
+          hasMore,
+          nextCursor: hasMore ? (page.at(-1)?.id ?? null) : null,
+        },
       };
     });
   }

@@ -120,7 +120,10 @@ export class PublicationsService {
         data: page.map((row) =>
           this.map(row, platforms.get(row.socialAccountId) ?? ''),
         ),
-        page: { hasMore, nextCursor: hasMore ? page.at(-1)!.id : null },
+        page: {
+          hasMore,
+          nextCursor: hasMore ? (page.at(-1)?.id ?? null) : null,
+        },
       };
     });
   }
