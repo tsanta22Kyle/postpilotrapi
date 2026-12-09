@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented account responsibilities and behavior.
+
 - Separated X token lifetime and media processing checks.
 
 - Separated TikTok response error and data checks.

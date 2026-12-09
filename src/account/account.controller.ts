@@ -16,12 +16,14 @@ import { parseIdentityEvent, verifyWebhook } from './webhook.js';
 
 type AuthenticatedRequest = Request & { auth: { subject: string } };
 
+/** Expose the authenticated profile and signed identity webhook. */
 @Controller()
 export class AccountController {
   constructor(
     private readonly accounts: AccountService,
     private readonly config: ConfigService,
   ) {}
+  /** Verify the signature against the raw body before applying an event. */
   @Public()
   @Post('webhooks/supabase')
   @HttpCode(204)
@@ -40,10 +42,12 @@ export class AccountController {
     await this.accounts.receive(parseIdentityEvent(raw));
   }
 
+  /** Return the profile belonging to the authenticated identity. */
   @Get('me')
   get(@Req() request: AuthenticatedRequest) {
     return this.accounts.get(request.auth.subject);
   }
+  /** Update the authenticated identity's editable profile fields. */
   @Patch('me')
   update(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
     return this.accounts.update(request.auth.subject, body);

@@ -10,10 +10,12 @@ export type ProfileUpdate = {
   timezone?: string;
 };
 
+/** Persist identity synchronization events and account profiles. */
 @Injectable()
 export class AccountRepository {
   constructor(private readonly database: DatabaseService) {}
 
+  /** Apply an identity event once while rejecting stale versions. */
   async receive(event: IdentityEvent): Promise<void> {
     await this.database.db.transaction(async (tx) => {
       const inserted = await tx.execute(
@@ -36,10 +38,12 @@ export class AccountRepository {
     });
   }
 
+  /** Find the business account associated with an identity subject. */
   findBySubject(subject: string) {
     return this.database.db.orm.public.BusinessUser.where({ subject }).first();
   }
 
+  /** Update editable fields only for an active account. */
   updateProfile(subject: string, data: ProfileUpdate) {
     return this.database.db.orm.public.BusinessUser.where({
       subject,
