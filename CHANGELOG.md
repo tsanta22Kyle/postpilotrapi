@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified uploaded object and cleanup intent checks.
+
 - Clarified asset cleanup intent validation.
 
 - Clarified AI provider token usage validation.

@@ -33,6 +33,35 @@ type AssetRecord = {
   deletedAt: Date | null;
 };
 
+/** Verify that the uploaded object matches the asset before creating its job. */
+function uploadedVersionId(
+  metadata: Awaited<ReturnType<B2Storage['head']>>,
+  asset: AssetRecord,
+): string {
+  if (
+    !metadata?.versionId ||
+    metadata.sizeBytes !== Number(asset.sizeBytes) ||
+    metadata.mimeType !== asset.mimeType
+  )
+    throw new ConflictException(
+      'Uploaded object is missing or does not match the declared size and type',
+    );
+  return metadata.versionId;
+}
+
+/** Reuse an existing durable cleanup intent when deletion is retried. */
+function existingCleanupIntent(asset: AssetRecord, id: string) {
+  if (!asset.deletedAt || !asset.cleanupJobId || !asset.cleanupRunAt)
+    return null;
+  return {
+    id: asset.cleanupJobId,
+    queue: 'assets' as const,
+    operation: 'cleanup',
+    recordId: id,
+    runAt: asset.cleanupRunAt,
+  };
+}
+
 @Injectable()
 export class AssetsService {
   constructor(
@@ -143,20 +172,13 @@ export class AssetsService {
         if (asset.status !== 'UPLOADING')
           throw new ConflictException('Asset cannot be completed');
         const metadata = await this.storage.head(this.ref(asset));
-        if (
-          !metadata?.versionId ||
-          metadata.sizeBytes !== Number(asset.sizeBytes) ||
-          metadata.mimeType !== asset.mimeType
-        )
-          throw new ConflictException(
-            'Uploaded object is missing or does not match the declared size and type',
-          );
+        const versionId = uploadedVersionId(metadata, asset);
         const runAt = new Date();
         const updated = await this.repository.markProcessing(
           tx,
           id,
           brandId,
-          metadata.versionId,
+          versionId,
           runAt,
         );
         if (!updated) throw new NotFoundException('Asset not found');
@@ -215,14 +237,8 @@ export class AssetsService {
       brandId,
       async (tx) => {
         const asset = await this.find(tx, brandId, id, true);
-        if (asset.deletedAt && asset.cleanupJobId && asset.cleanupRunAt)
-          return {
-            id: asset.cleanupJobId,
-            queue: 'assets' as const,
-            operation: 'cleanup',
-            recordId: id,
-            runAt: asset.cleanupRunAt,
-          };
+        const existingIntent = existingCleanupIntent(asset, id);
+        if (existingIntent) return existingIntent;
         if (asset.deletedAt)
           throw new ConflictException('Asset cleanup is not available');
         const referenced = await this.repository.findReference(tx, id);
