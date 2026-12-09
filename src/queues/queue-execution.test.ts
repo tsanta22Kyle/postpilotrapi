@@ -87,6 +87,7 @@ describe('durable job execution', () => {
     const { store, execution } = setup({
       queue: 'ai',
       operation: 'generate-post',
+      // Match the asynchronous dependency contract. skipcq: JS-0116
       run: async () => {
         throw new Error('secret-provider-token');
       },
@@ -104,6 +105,7 @@ describe('durable job execution', () => {
     const { store, execution } = setup({
       queue: 'ai',
       operation: 'generate-post',
+      // Match the asynchronous dependency contract. skipcq: JS-0116
       run: async () => {
         throw new UnrecoverableError('secret-provider-token');
       },
@@ -157,6 +159,7 @@ describe('durable job execution', () => {
       const { store, execution } = setup({
         queue: 'ai',
         operation: 'generate-post',
+        // Match the asynchronous dependency contract. skipcq: JS-0116
         run: async (context) =>
           new Promise<void>((_resolve, reject) => {
             context.signal.addEventListener('abort', () =>
