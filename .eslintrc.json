@@ -1,0 +1,11 @@
+{
+  "root": true,
+  "overrides": [
+    {
+      "files": ["src/**/*.ts", "test/**/*.ts"],
+      "rules": {
+        "no-implicit-globals": "off"
+      }
+    }
+  ]
+}

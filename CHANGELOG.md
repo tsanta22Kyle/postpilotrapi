@@ -66,6 +66,7 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 - Added explicit OAuth state and encrypted credential assertions in social-account integration tests.
 - Asserted pagination cursors and account records explicitly in brand and campaign integration tests.
 - Separated campaign creation and update validation into focused checks without changing input rules.
+- Documented the module-scoped TypeScript exception for the global-declaration analyzer rule.
 - Clarified boolean and timezone-validation expressions while preserving authorization, persistence and input-validation behavior.
 - Validate required brand and campaign creation fields before persistence and retain a narrowed publication success time in quota calculations.
 - Separated analytics query, snapshot, count and conflict validation from aggregation.
