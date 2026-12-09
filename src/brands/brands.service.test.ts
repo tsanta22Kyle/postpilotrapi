@@ -11,6 +11,7 @@ describe('brand access', () => {
   it('rejects an unknown account inside the transaction', async () => {
     const repository = {
       transaction: (run: (tx: object) => unknown) => run({}),
+      // Match the asynchronous dependency contract. skipcq: JS-0116
       findActiveActorForUpdate: async () => null,
     };
     const service = new BrandsService(repository as never);
