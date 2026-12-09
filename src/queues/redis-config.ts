@@ -1,28 +1,37 @@
 import type { ConnectionOptions } from 'bullmq';
 
+/** Restrict the URL to supported Redis schemes and database paths. */
+function hasValidRedisAddress(url: URL): boolean {
+  return (
+    ['redis:', 'rediss:'].includes(url.protocol) &&
+    Boolean(url.hostname) &&
+    !url.search &&
+    !url.hash &&
+    /^\/(?:[0-9]+)?$/.test(url.pathname || '/')
+  );
+}
+
+/** Check the port and database number before connecting to Redis. */
+function hasValidRedisNumbers(port: number, database: number): boolean {
+  return (
+    Number.isSafeInteger(port) &&
+    port >= 1 &&
+    port <= 65535 &&
+    Number.isSafeInteger(database) &&
+    database >= 0 &&
+    database <= 2147483647
+  );
+}
+
+/** Parse a Redis connection URL into BullMQ connection options. */
 export function redisConnection(value: string): ConnectionOptions {
   try {
     const url = new URL(value);
-    if (
-      !['redis:', 'rediss:'].includes(url.protocol) ||
-      !url.hostname ||
-      url.search ||
-      url.hash ||
-      !/^\/(?:[0-9]+)?$/.test(url.pathname || '/')
-    )
-      throw new Error();
+    if (!hasValidRedisAddress(url)) throw new Error();
     const port = url.port ? Number(url.port) : 6379;
     const db =
       url.pathname && url.pathname !== '/' ? Number(url.pathname.slice(1)) : 0;
-    if (
-      !Number.isSafeInteger(port) ||
-      port < 1 ||
-      port > 65535 ||
-      !Number.isSafeInteger(db) ||
-      db < 0 ||
-      db > 2147483647
-    )
-      throw new Error();
+    if (!hasValidRedisNumbers(port, db)) throw new Error();
     return {
       host: url.hostname,
       port,
