@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated exact-key version collection from asset deletion.
+
 - Separated Facebook text and photo request preparation from publication.
 
 - Separated Facebook Page eligibility checks from pagination.

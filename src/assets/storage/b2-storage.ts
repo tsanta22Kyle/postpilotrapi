@@ -219,12 +219,12 @@ export class B2Storage {
   }
 
   /** The caller must block further upload/finalization and retry cleanup after presigned PUT expiry. */
-  async deleteAllVersions(
-    ref: AssetObjectRef,
+  /** Collect exact-key versions before deleting any page of results. */
+  private async listExactVersions(
+    key: string,
     signal?: AbortSignal,
     checkpoint?: () => Promise<void>,
-  ): Promise<void> {
-    const key = assetObjectKey(ref);
+  ): Promise<Set<string>> {
     let keyMarker: string | undefined;
     let versionIdMarker: string | undefined;
     const versions = new Set<string>();
@@ -263,6 +263,16 @@ export class B2Storage {
       keyMarker = page.NextKeyMarker;
       versionIdMarker = page.NextVersionIdMarker;
     }
+    return versions;
+  }
+
+  async deleteAllVersions(
+    ref: AssetObjectRef,
+    signal?: AbortSignal,
+    checkpoint?: () => Promise<void>,
+  ): Promise<void> {
+    const key = assetObjectKey(ref);
+    const versions = await this.listExactVersions(key, signal, checkpoint);
     for (const versionId of versions) {
       await checkpoint?.();
       await this.client.send(
