@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated Instagram Page validation and publishing eligibility.
+
 - Separated AI image reference loading and result decoding.
 
 - Separated X media, publication and response checks.

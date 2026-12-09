@@ -37,6 +37,43 @@ const scopes = [
 ];
 const validId = (id: string) => /^\d{1,64}$/.test(id);
 
+type InstagramPage = {
+  id: string;
+  name: string;
+  tasks: unknown[];
+  instagram_business_account?: { id?: unknown };
+};
+
+/** Validate the basic Page fields before checking its Instagram eligibility. */
+function parseInstagramPage(entry: unknown): InstagramPage {
+  if (!entry || typeof entry !== 'object')
+    throw new InstagramFailure('REJECTED');
+  const page = entry as Partial<InstagramPage>;
+  if (
+    typeof page.id !== 'string' ||
+    !validId(page.id) ||
+    typeof page.name !== 'string' ||
+    !page.name ||
+    page.name.length > 200 ||
+    !Array.isArray(page.tasks)
+  )
+    throw new InstagramFailure('REJECTED');
+  return page as InstagramPage;
+}
+
+/** Require an attached Instagram account and a Page content-management task. */
+function canPublishToInstagram(page: InstagramPage): boolean {
+  const account = page.instagram_business_account;
+  return Boolean(
+    account &&
+    typeof account.id === 'string' &&
+    validId(account.id) &&
+    page.tasks.some(
+      (task: unknown) => task === 'MANAGE' || task === 'CREATE_CONTENT',
+    ),
+  );
+}
+
 /** Return the next Page cursor and reject malformed or repeating pagination. */
 function nextPageCursor(
   paging: unknown,
@@ -161,32 +198,8 @@ export class InstagramAdapter implements SocialProvider {
     entry: unknown,
     seen: Set<string>,
   ): { id: string; name: string } | undefined {
-    if (!entry || typeof entry !== 'object')
-      throw new InstagramFailure('REJECTED');
-    const item = entry as {
-      id?: unknown;
-      name?: unknown;
-      tasks?: unknown;
-      instagram_business_account?: { id?: unknown };
-    };
-    if (
-      typeof item.id !== 'string' ||
-      !validId(item.id) ||
-      typeof item.name !== 'string' ||
-      !item.name ||
-      item.name.length > 200 ||
-      !Array.isArray(item.tasks)
-    )
-      throw new InstagramFailure('REJECTED');
-    if (
-      item.instagram_business_account &&
-      typeof item.instagram_business_account.id === 'string' &&
-      validId(item.instagram_business_account.id) &&
-      item.tasks.some(
-        (task: unknown) => task === 'MANAGE' || task === 'CREATE_CONTENT',
-      ) &&
-      !seen.has(item.id)
-    ) {
+    const item = parseInstagramPage(entry);
+    if (canPublishToInstagram(item) && !seen.has(item.id)) {
       return { id: item.id, name: item.name };
     }
     return undefined;
