@@ -62,6 +62,7 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Split brand input validation into focused checks while preserving update and URL rules.
 - Split generation request validation into focused checks while preserving editable-layer options and defaults.
 - Simplified the social-account access callback while retaining its asynchronous contract.
 - Separated publication destination-choice validation from scheduling input parsing.

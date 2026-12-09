@@ -10,10 +10,7 @@ export interface BrandInput {
 export const isUuid = (value: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
-export function parseBrandInput(input: unknown, create: boolean): BrandInput {
-  if (!input || typeof input !== 'object' || Array.isArray(input))
-    throw new BadRequestException('Invalid brand');
-  const value = input as Record<string, unknown>;
+function validateBrandKeys(value: Record<string, unknown>): void {
   const keys = Object.keys(value);
   if (
     !keys.length ||
@@ -29,6 +26,12 @@ export function parseBrandInput(input: unknown, create: boolean): BrandInput {
     )
   )
     throw new BadRequestException('Invalid brand');
+}
+
+function validateBrandName(
+  value: Record<string, unknown>,
+  create: boolean,
+): void {
   if (
     (create && value.name === undefined) ||
     (value.name !== undefined &&
@@ -37,6 +40,12 @@ export function parseBrandInput(input: unknown, create: boolean): BrandInput {
         value.name.length > 120))
   )
     throw new BadRequestException('Invalid brand name');
+}
+
+function validateBrandDetails(
+  value: Record<string, unknown>,
+  create: boolean,
+): void {
   for (const key of ['description', 'websiteUrl', 'industry']) {
     const field = value[key];
     if (field === undefined) continue;
@@ -55,6 +64,9 @@ export function parseBrandInput(input: unknown, create: boolean): BrandInput {
       }
     }
   }
+}
+
+function validateBrandLanguage(value: Record<string, unknown>): void {
   if (
     value.defaultLanguage !== undefined &&
     (typeof value.defaultLanguage !== 'string' ||
@@ -62,6 +74,16 @@ export function parseBrandInput(input: unknown, create: boolean): BrandInput {
       value.defaultLanguage.length > 35)
   )
     throw new BadRequestException('Invalid defaultLanguage');
+}
+
+export function parseBrandInput(input: unknown, create: boolean): BrandInput {
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    throw new BadRequestException('Invalid brand');
+  const value = input as Record<string, unknown>;
+  validateBrandKeys(value);
+  validateBrandName(value, create);
+  validateBrandDetails(value, create);
+  validateBrandLanguage(value);
   return {
     ...(value as BrandInput),
     ...(create && value.defaultLanguage === undefined

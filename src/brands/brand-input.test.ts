@@ -26,4 +26,12 @@ describe('brand input', () => {
       cursor: undefined,
     });
   });
+  it('allows clearing optional fields only during updates', () => {
+    expect(
+      parseBrandInput({ description: null, websiteUrl: null }, false),
+    ).toEqual({ description: null, websiteUrl: null });
+    expect(() =>
+      parseBrandInput({ name: 'Brand', description: null }, true),
+    ).toThrow('Invalid description');
+  });
 });
