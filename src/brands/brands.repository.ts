@@ -31,9 +31,9 @@ export class BrandsRepository {
       .forNoKeyUpdate()
       .first();
   }
-  create(tx: Transaction, input: BrandInput) {
+  create(tx: Transaction, input: BrandInput & { name: string }) {
     return tx.orm.public.Brand.create({
-      name: input.name!,
+      name: input.name,
       description: input.description ?? null,
       websiteUrl: input.websiteUrl ?? null,
       industry: input.industry ?? null,

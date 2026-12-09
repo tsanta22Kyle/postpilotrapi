@@ -70,9 +70,12 @@ export class BrandsService {
     };
   }
   async create(subject: string, input: BrandInput) {
+    if (input.name === undefined)
+      throw new BadRequestException('Invalid brand name');
+    const validatedInput = { ...input, name: input.name };
     return this.repository.transaction(async (tx) => {
       const user = await this.actor(tx, subject);
-      const brand = await this.repository.create(tx, input);
+      const brand = await this.repository.create(tx, validatedInput);
       await this.repository.createOwner(tx, brand.id, user.id);
       return this.map(brand, 'OWNER');
     });
