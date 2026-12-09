@@ -34,6 +34,7 @@ const supportedPlatforms = new Set([
 ]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Parse a positive configured quota or the unlimited sentinel. */
 function quota(value: unknown, key: string): number | null {
   if (value === 'unlimited') return null;
   if (typeof value !== 'string' || !/^[1-9][0-9]*$/.test(value))
@@ -43,6 +44,7 @@ function quota(value: unknown, key: string): number | null {
     throw new Error(`${key} must be a positive integer or unlimited`);
   return parsed;
 }
+/** Validate a positive decimal price without rounding it. */
 function price(value: unknown, key: string): string {
   if (
     typeof value !== 'string' ||
@@ -97,6 +99,7 @@ export function parseBillingConfig(
     },
   };
 }
+/** Reject plan codes that are not configured by the application. */
 function assertPlan(plan: BillingPlanCode): void {
   if (!BILLING_PLAN_CODES.includes(plan))
     throw new Error('Invalid billing plan');
@@ -139,6 +142,7 @@ export function canUsePosts(
     ? { allowed: false, reason: 'MONTHLY_POST_LIMIT', limit, projected: count }
     : { allowed: true };
 }
+/** Determine whether the selected plan permits campaign creation. */
 export function canCreateCampaign(
   config: BillingConfig,
   plan: BillingPlanCode,

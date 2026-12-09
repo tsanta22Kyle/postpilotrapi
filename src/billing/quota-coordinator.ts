@@ -36,11 +36,13 @@ export interface QuotaStore {
   ): Promise<T>;
 }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Validate and normalize an account, post or destination identifier. */
 function id(value: string): string {
   if (typeof value !== 'string' || !uuid.test(value))
     throw new Error('Invalid quota identifier');
   return value.toLowerCase();
 }
+/** Reject a quota decision that does not meet its required condition. */
 function check(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
 }
@@ -128,6 +130,7 @@ export class QuotaCoordinator {
     record.period = frozen.period;
     record.timezone = frozen.timeZone;
   }
+  /** Reserve account-wide quota atomically for the selected destinations. */
   async reserve(
     accountId: string,
     postId: string,
@@ -185,6 +188,7 @@ export class QuotaCoordinator {
       await tx.save(record);
     });
   }
+  /** Record a destination outcome and reconcile the post quota reservation. */
   async recordOutcome(
     accountId: string,
     postId: string,
