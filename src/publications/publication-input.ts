@@ -105,7 +105,7 @@ function validateDestinationOption(
     !ids.includes(option.socialAccountId) ||
     seen.has(option.socialAccountId)
   )
-    fail();
+    throw new BadRequestException('Invalid publication request');
   seen.add(option.socialAccountId);
   if (option.platform === 'PINTEREST') {
     if (
