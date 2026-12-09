@@ -54,6 +54,66 @@ function timestamp(value: unknown): string {
     throw new BadRequestException('Invalid scheduledAt');
   return instant.toISOString();
 }
+/** Validate a planning item and reject duplicate identifiers. */
+function parsePlanningItem(raw: unknown, ids: Set<string>): PlannedItemInput {
+  const value = object(raw);
+  if (
+    Object.keys(value).some(
+      (key) =>
+        ![
+          'id',
+          'topic',
+          'angle',
+          'objective',
+          'contentType',
+          'platform',
+          'scheduledAt',
+          'notes',
+        ].includes(key),
+    )
+  )
+    throw new BadRequestException('Invalid planning item');
+  for (const key of ['topic', 'objective'] as const)
+    if (
+      typeof value[key] !== 'string' ||
+      !(value[key] as string).trim() ||
+      (value[key] as string).length > 2000
+    )
+      throw new BadRequestException(`Invalid ${key}`);
+  for (const key of ['angle', 'notes'] as const)
+    if (
+      value[key] !== undefined &&
+      (typeof value[key] !== 'string' || (value[key] as string).length > 5000)
+    )
+      throw new BadRequestException(`Invalid ${key}`);
+  if (typeof value.platform !== 'string' || !platforms.includes(value.platform))
+    throw new BadRequestException('Invalid platform');
+  if (
+    value.contentType !== undefined &&
+    (typeof value.contentType !== 'string' ||
+      !contentTypes.includes(value.contentType))
+  )
+    throw new BadRequestException('Invalid content type');
+  if (
+    value.id !== undefined &&
+    (typeof value.id !== 'string' || !isUuid(value.id) || ids.has(value.id))
+  )
+    throw new BadRequestException('Invalid planning item ID');
+  if (typeof value.id === 'string') ids.add(value.id);
+  return {
+    ...(value.id === undefined ? {} : { id: value.id as string }),
+    topic: value.topic as string,
+    ...(value.angle === undefined ? {} : { angle: value.angle as string }),
+    objective: value.objective as string,
+    ...(value.contentType === undefined
+      ? {}
+      : { contentType: value.contentType as string }),
+    platform: value.platform,
+    scheduledAt: timestamp(value.scheduledAt),
+    ...(value.notes === undefined ? {} : { notes: value.notes as string }),
+  };
+}
+
 export function parsePlanningInput(input: unknown): PlanningInput {
   const data = object(input);
   if (
@@ -63,66 +123,6 @@ export function parsePlanningInput(input: unknown): PlanningInput {
   )
     throw new BadRequestException('Invalid planning input');
   const ids = new Set<string>();
-  const items = data.items.map((raw) => {
-    const value = object(raw);
-    if (
-      Object.keys(value).some(
-        (key) =>
-          ![
-            'id',
-            'topic',
-            'angle',
-            'objective',
-            'contentType',
-            'platform',
-            'scheduledAt',
-            'notes',
-          ].includes(key),
-      )
-    )
-      throw new BadRequestException('Invalid planning item');
-    for (const key of ['topic', 'objective'] as const)
-      if (
-        typeof value[key] !== 'string' ||
-        !(value[key] as string).trim() ||
-        (value[key] as string).length > 2000
-      )
-        throw new BadRequestException(`Invalid ${key}`);
-    for (const key of ['angle', 'notes'] as const)
-      if (
-        value[key] !== undefined &&
-        (typeof value[key] !== 'string' || (value[key] as string).length > 5000)
-      )
-        throw new BadRequestException(`Invalid ${key}`);
-    if (
-      typeof value.platform !== 'string' ||
-      !platforms.includes(value.platform)
-    )
-      throw new BadRequestException('Invalid platform');
-    if (
-      value.contentType !== undefined &&
-      (typeof value.contentType !== 'string' ||
-        !contentTypes.includes(value.contentType))
-    )
-      throw new BadRequestException('Invalid content type');
-    if (
-      value.id !== undefined &&
-      (typeof value.id !== 'string' || !isUuid(value.id) || ids.has(value.id))
-    )
-      throw new BadRequestException('Invalid planning item ID');
-    if (typeof value.id === 'string') ids.add(value.id);
-    return {
-      ...(value.id === undefined ? {} : { id: value.id as string }),
-      topic: value.topic as string,
-      ...(value.angle === undefined ? {} : { angle: value.angle as string }),
-      objective: value.objective as string,
-      ...(value.contentType === undefined
-        ? {}
-        : { contentType: value.contentType as string }),
-      platform: value.platform,
-      scheduledAt: timestamp(value.scheduledAt),
-      ...(value.notes === undefined ? {} : { notes: value.notes as string }),
-    };
-  });
+  const items = data.items.map((raw) => parsePlanningItem(raw, ids));
   return { items };
 }

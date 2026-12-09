@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated individual planning item validation from document parsing.
+
 - Isolated OAuth callback parameter validation before single-use state consumption.
 
 - Separated X media upload and processing checks from post creation.
