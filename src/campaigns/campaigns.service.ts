@@ -72,6 +72,7 @@ export class CampaignsService {
       updatedAt: campaign.updatedAt,
     };
   }
+  // Keep input validation failures as promise rejections. skipcq: JS-0116
   async create(subject: string, input: CampaignInput) {
     const { brandId, name, objective, platforms } = input;
     if (
@@ -92,6 +93,7 @@ export class CampaignsService {
       return this.map(campaign);
     });
   }
+  // Keep input validation failures as promise rejections. skipcq: JS-0116
   async list(
     subject: string,
     brandId: string,
@@ -131,6 +133,7 @@ export class CampaignsService {
       return this.map(campaign);
     });
   }
+  // Keep input validation failures as promise rejections. skipcq: JS-0116
   async update(subject: string, id: string, input: CampaignInput) {
     if (input.brandId !== undefined)
       throw new BadRequestException('Campaign brand cannot be changed');
