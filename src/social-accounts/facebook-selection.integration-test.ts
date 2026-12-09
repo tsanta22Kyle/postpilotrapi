@@ -25,15 +25,19 @@ describe.skipIf(!url)('Facebook Page selection on PostgreSQL', () => {
       permissions: ['pages_manage_posts'],
     });
     registry.register('FACEBOOK', {
+      // Match the asynchronous dependency contract. skipcq: JS-0116
       authorizationUrl: async ({ state }) =>
         `https://provider.example/auth?state=${state}`,
+      // Match the asynchronous dependency contract. skipcq: JS-0116
       exchange: async () => {
         throw new Error('No implicit selection');
       },
+      // Match the asynchronous dependency contract. skipcq: JS-0116
       beginPageSelection: async () => ({
         pendingToken: 'user-secret',
         permissions: ['pages_manage_posts'],
       }),
+      // Match the asynchronous dependency contract. skipcq: JS-0116
       listPages: async () => [
         { id: '123', name: 'First' },
         { id: '456', name: 'Second' },
