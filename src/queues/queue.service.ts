@@ -101,6 +101,12 @@ export class QueueService {
     return job;
   }
 
+  /** Advance only after a full page so the next pass eventually restarts. */
+  private advanceRecoveryCursor(jobs: DurableJob[], limit: number): void {
+    this.recoveryCursor = jobs.length === limit ? jobs.at(-1)?.id : undefined;
+  }
+
+  /** Enqueue recoverable jobs and retain the position of a full page. */
   async reconcile(limit = 100): Promise<number> {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000)
       throw new BadRequestException('Invalid reconciliation limit');
@@ -110,7 +116,7 @@ export class QueueService {
       await this.enqueue(job);
       if (job.status === 'PENDING') enqueued++;
     }
-    this.recoveryCursor = jobs.length === limit ? jobs.at(-1)?.id : undefined;
+    this.advanceRecoveryCursor(jobs, limit);
     return enqueued;
   }
 
