@@ -37,6 +37,25 @@ type TokenPayload = {
   scope?: unknown;
 };
 
+/** Validate a token response, treating refresh failures as potentially ambiguous. */
+function assertTokenPayload(
+  data: TokenPayload,
+  refresh: boolean,
+): asserts data is TokenPayload & { access_token: string; expires_in: number } {
+  if (
+    !data ||
+    typeof data.access_token !== 'string' ||
+    !data.access_token ||
+    typeof data.expires_in !== 'number' ||
+    !Number.isFinite(data.expires_in) ||
+    data.expires_in <= 0 ||
+    data.expires_in > 315360000 ||
+    (data.refresh_token !== undefined &&
+      (typeof data.refresh_token !== 'string' || !data.refresh_token))
+  )
+    throw new XFailure(refresh ? 'UNKNOWN_OUTCOME' : 'REJECTED', false);
+}
+
 /** The caller must enforce authorization, durable attempt fencing and duplicate protection. */
 export class XAdapter implements SocialProvider {
   constructor(
@@ -132,18 +151,7 @@ export class XAdapter implements SocialProvider {
     } catch {
       throw new XFailure(refresh ? 'UNKNOWN_OUTCOME' : 'REJECTED', false);
     }
-    if (
-      !data ||
-      typeof data.access_token !== 'string' ||
-      !data.access_token ||
-      typeof data.expires_in !== 'number' ||
-      !Number.isFinite(data.expires_in) ||
-      data.expires_in <= 0 ||
-      data.expires_in > 315360000 ||
-      (data.refresh_token !== undefined &&
-        (typeof data.refresh_token !== 'string' || !data.refresh_token))
-    )
-      throw new XFailure(refresh ? 'UNKNOWN_OUTCOME' : 'REJECTED', false);
+    assertTokenPayload(data, refresh);
     return {
       accessToken: data.access_token,
       refreshToken:
