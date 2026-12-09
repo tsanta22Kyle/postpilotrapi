@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import assert from 'node:assert/strict';
 import { DatabaseService } from '../core/database.service.js';
 import { AccountService } from '../account/account.service.js';
 import { AccountRepository } from '../account/account.repository.js';
@@ -53,11 +54,12 @@ describe.skipIf(!url)('campaigns on PostgreSQL', () => {
         1,
       );
       expect(page.page.hasMore).toBe(true);
+      assert.ok(page.page.nextCursor);
       const next = await campaigns.list(
         owner,
         brand.id,
         undefined,
-        page.page.nextCursor!,
+        page.page.nextCursor,
         1,
       );
       expect(new Set([page.data[0].id, next.data[0].id])).toEqual(

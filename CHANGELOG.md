@@ -64,6 +64,7 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 - Added explicit persisted-job and cleanup-record assertions to asset integration tests before using their identifiers.
 - Added explicit OAuth state and encrypted credential assertions in social-account integration tests.
+- Asserted pagination cursors and account records explicitly in brand and campaign integration tests.
 - Clarified boolean and timezone-validation expressions while preserving authorization, persistence and input-validation behavior.
 - Validate required brand and campaign creation fields before persistence and retain a narrowed publication success time in quota calculations.
 - Separated analytics query, snapshot, count and conflict validation from aggregation.

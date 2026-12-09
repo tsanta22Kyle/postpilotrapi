@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import assert from 'node:assert/strict';
 import { DatabaseService } from '../core/database.service.js';
 import { AccountService } from '../account/account.service.js';
 import { AccountRepository } from '../account/account.repository.js';
@@ -43,17 +44,19 @@ describe.skipIf(!url)('brands on PostgreSQL', () => {
       ).toBe('Moderated');
       const page = await service.list(owner, undefined, 1);
       expect(page.page.hasMore).toBe(true);
-      const next = await service.list(owner, page.page.nextCursor!, 1);
+      assert.ok(page.page.nextCursor);
+      const next = await service.list(owner, page.page.nextCursor, 1);
       expect(new Set([page.data[0].id, next.data[0].id])).toEqual(
         new Set([first.id, second.id]),
       );
       const user = await db.db.orm.public.BusinessUser.where({
         subject: owner,
       }).first();
+      assert.ok(user);
       await expect(
         db.db.orm.public.BrandMembership.create({
           brandId: first.id,
-          userId: user!.id,
+          userId: user.id,
           role: 'OWNER',
           revokedAt: null,
         }),
@@ -61,10 +64,11 @@ describe.skipIf(!url)('brands on PostgreSQL', () => {
       const otherUser = await db.db.orm.public.BusinessUser.where({
         subject: stranger,
       }).first();
+      assert.ok(otherUser);
       await expect(
         db.db.orm.public.BrandMembership.create({
           brandId: first.id,
-          userId: otherUser!.id,
+          userId: otherUser.id,
           role: 'OWNER',
           revokedAt: null,
         }),
