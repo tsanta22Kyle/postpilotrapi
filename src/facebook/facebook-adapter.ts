@@ -387,6 +387,30 @@ export class FacebookAdapter implements SocialProvider {
     return { body, endpoint };
   }
 
+  /** Check the provider result and build a link for the published content. */
+  private publicationResult(
+    result: Record<string, unknown>,
+    input: FacebookPublication,
+  ): { providerPostId: string; permalink: string } {
+    const id = typeof result.post_id === 'string' ? result.post_id : result.id;
+    if (typeof id !== 'string' || !/^(?:\d+_\d+|\d+)$/.test(id))
+      throw new FacebookFailure('UNKNOWN_OUTCOME', false);
+    if (id.includes('_')) {
+      const [page, post] = id.split('_');
+      if (page !== input.pageId)
+        throw new FacebookFailure('UNKNOWN_OUTCOME', false);
+      return {
+        providerPostId: id,
+        permalink: `https://www.facebook.com/${page}/posts/${post}`,
+      };
+    }
+    if (!input.image) throw new FacebookFailure('UNKNOWN_OUTCOME', false);
+    return {
+      providerPostId: id,
+      permalink: `https://www.facebook.com/photo/?fbid=${id}`,
+    };
+  }
+
   async publish(
     input: FacebookPublication,
   ): Promise<{ providerPostId: string; permalink: string }> {
@@ -408,22 +432,6 @@ export class FacebookAdapter implements SocialProvider {
       },
       true,
     );
-    const id = typeof result.post_id === 'string' ? result.post_id : result.id;
-    if (typeof id !== 'string' || !/^(?:\d+_\d+|\d+)$/.test(id))
-      throw new FacebookFailure('UNKNOWN_OUTCOME', false);
-    if (id.includes('_')) {
-      const [page, post] = id.split('_');
-      if (page !== input.pageId)
-        throw new FacebookFailure('UNKNOWN_OUTCOME', false);
-      return {
-        providerPostId: id,
-        permalink: `https://www.facebook.com/${page}/posts/${post}`,
-      };
-    }
-    if (!input.image) throw new FacebookFailure('UNKNOWN_OUTCOME', false);
-    return {
-      providerPostId: id,
-      permalink: `https://www.facebook.com/photo/?fbid=${id}`,
-    };
+    return this.publicationResult(result, input);
   }
 }
