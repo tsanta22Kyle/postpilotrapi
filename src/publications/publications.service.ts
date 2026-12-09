@@ -60,6 +60,7 @@ export class PublicationsService {
       createdAt: row.createdAt,
     };
   }
+  // Keep validation and unavailable-route errors as promise rejections. skipcq: JS-0116
   async schedule(
     _subject: string,
     _postId: string,
@@ -70,6 +71,7 @@ export class PublicationsService {
       'Publication scheduling is not available',
     );
   }
+  // Keep validation and unavailable-route errors as promise rejections. skipcq: JS-0116
   async list(subject: string, input: Record<string, unknown>) {
     if (typeof input.brandId !== 'string' || !isUuid(input.brandId))
       throw new BadRequestException('Invalid brand');
