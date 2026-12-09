@@ -51,6 +51,34 @@ type FacebookPageDetails = {
   tasks?: unknown;
 };
 
+/** Interpret a numeric retry delay when Meta provides one. */
+function retryDelay(response: Response): number | undefined {
+  const seconds = Number(response.headers.get('retry-after'));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+}
+
+/** Read a response body while keeping uncertain publication outcomes distinct. */
+async function parseResponse(
+  response: Response,
+  publishing: boolean,
+): Promise<Record<string, unknown>> {
+  try {
+    const parsed: unknown = await response.json();
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+      throw new Error();
+    return parsed as Record<string, unknown>;
+  } catch {
+    if (publishing && response.ok)
+      throw new FacebookFailure('UNKNOWN_OUTCOME', false);
+    if (response.status >= 500)
+      throw new FacebookFailure(
+        publishing ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !publishing,
+      );
+    throw new FacebookFailure('REJECTED', false);
+  }
+}
+
 /** Require a Page token and content-management permission for the chosen Page. */
 function assertSelectedPage(
   page: FacebookPageDetails,
@@ -151,30 +179,9 @@ export class FacebookAdapter implements SocialProvider {
     }
     if (response.status === 401 || response.status === 403)
       throw new FacebookFailure('UNAUTHORIZED', false);
-    if (response.status === 429) {
-      const seconds = Number(response.headers.get('retry-after'));
-      throw new FacebookFailure(
-        'RATE_LIMITED',
-        true,
-        Number.isFinite(seconds) && seconds > 0 ? seconds : undefined,
-      );
-    }
-    let data: Record<string, unknown>;
-    try {
-      const parsed: unknown = await response.json();
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
-        throw new Error();
-      data = parsed as Record<string, unknown>;
-    } catch {
-      if (publishing && response.ok)
-        throw new FacebookFailure('UNKNOWN_OUTCOME', false);
-      if (response.status >= 500)
-        throw new FacebookFailure(
-          publishing ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
-          !publishing,
-        );
-      throw new FacebookFailure('REJECTED', false);
-    }
+    if (response.status === 429)
+      throw new FacebookFailure('RATE_LIMITED', true, retryDelay(response));
+    const data = await parseResponse(response, publishing);
     if (!response.ok || data.error)
       this.rejectResponse(response, data, publishing);
     return data;
@@ -191,20 +198,16 @@ export class FacebookAdapter implements SocialProvider {
         ? (data.error as { code?: unknown })
         : undefined;
     const code = metaError?.code;
-    const seconds = Number(response.headers.get('retry-after'));
-    const retryAfter =
-      Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+    const retryAfter = retryDelay(response);
     if (
       response.status === 401 ||
       response.status === 403 ||
-      code === 190 ||
-      code === 10 ||
-      code === 200
+      [190, 10, 200].includes(code as number)
     )
       throw new FacebookFailure('UNAUTHORIZED', false);
     if (response.status === 429 || [4, 17, 32, 613].includes(code as number))
       throw new FacebookFailure('RATE_LIMITED', true, retryAfter);
-    if (response.status >= 500 || code === 1 || code === 2)
+    if (response.status >= 500 || [1, 2].includes(code as number))
       throw new FacebookFailure(
         publishing ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
         !publishing,
