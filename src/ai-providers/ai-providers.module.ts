@@ -24,6 +24,7 @@ function validateApiKey(apiKey: string): void {
 @Module({})
 // Nest dynamic modules use static registration methods. skipcq: JS-0327
 export class AiProvidersModule {
+  /** Register text generation without an image asset store. */
   static registerTextOnly(): DynamicModule {
     return {
       module: AiProvidersModule,
@@ -48,6 +49,7 @@ export class AiProvidersModule {
       exports: [OpenAiProvider],
     };
   }
+  /** Register text and image generation with the provided asset store. */
   static register(
     assetsModule: Type<unknown> | DynamicModule,
     assetStoreToken: InjectionToken,

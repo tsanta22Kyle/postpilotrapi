@@ -183,6 +183,7 @@ export class OpenAiProvider implements TextProvider, ImageProvider {
     )
       throw new Error('Invalid AI provider configuration');
   }
+  /** Run one provider request with a timeout and sanitized failure handling. */
   private async call<T>(
     timeoutMs: number,
     execute: (signal: AbortSignal) => Promise<T>,
@@ -205,6 +206,7 @@ export class OpenAiProvider implements TextProvider, ImageProvider {
       if (timer) clearTimeout(timer);
     }
   }
+  /** Request structured text and validate the provider response against its schema. */
   async generateText(input: TextRequest) {
     validateCommon(input);
     validateTextRequest(input, this.validate);
@@ -248,6 +250,7 @@ export class OpenAiProvider implements TextProvider, ImageProvider {
     const used = usage(result.usage);
     return { value, ...(used ? { usage: used } : {}) };
   }
+  /** Request or edit one image and persist its validated result. */
   async generateImage(input: ImageRequest) {
     validateCommon(input);
     if (!this.assets || !this.config.imageModel)
