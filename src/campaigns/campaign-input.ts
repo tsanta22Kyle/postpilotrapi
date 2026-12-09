@@ -101,6 +101,15 @@ function hasValidPlatforms(platformList: string[]): boolean {
   );
 }
 
+/** Limit campaign lists to bounded strings before applying field-specific rules. */
+function isBoundedStringList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= 100 &&
+    value.every((item) => typeof item === 'string' && item.length <= 2000)
+  );
+}
+
 /** Validate the lists of target audiences and social platforms. */
 function validateCampaignLists(
   value: Record<string, unknown>,
@@ -110,9 +119,7 @@ function validateCampaignLists(
     const field = value[key];
     if (field === undefined && (!create || key === 'targetAudience')) continue;
     if (
-      !Array.isArray(field) ||
-      field.length > 100 ||
-      field.some((item) => typeof item !== 'string' || item.length > 2000) ||
+      !isBoundedStringList(field) ||
       (key === 'platforms' && !hasValidPlatforms(field))
     )
       throw new BadRequestException(`Invalid ${key}`);
