@@ -37,6 +37,27 @@ type TokenPayload = {
   scope?: unknown;
 };
 
+/** Validate the member profile returned after an OAuth token exchange. */
+function parseMemberProfile(result: {
+  data?: { id?: unknown; name?: unknown; username?: unknown };
+}): { id: string; name: string; username: string } {
+  if (
+    !result ||
+    typeof result.data?.id !== 'string' ||
+    !/^\d+$/.test(result.data.id) ||
+    typeof result.data.name !== 'string' ||
+    !result.data.name.trim() ||
+    typeof result.data.username !== 'string' ||
+    !/^[A-Za-z0-9_]{1,15}$/.test(result.data.username)
+  )
+    throw new XFailure('REJECTED', false);
+  return {
+    id: result.data.id,
+    name: result.data.name,
+    username: result.data.username,
+  };
+}
+
 /** Validate a token response, treating refresh failures as potentially ambiguous. */
 function assertTokenPayload(
   data: TokenPayload,
@@ -192,20 +213,11 @@ export class XAdapter implements SocialProvider {
     } catch {
       throw new XFailure('REJECTED', false);
     }
-    if (
-      !result ||
-      typeof result.data?.id !== 'string' ||
-      !/^\d+$/.test(result.data.id) ||
-      typeof result.data.name !== 'string' ||
-      !result.data.name.trim() ||
-      typeof result.data.username !== 'string' ||
-      !/^[A-Za-z0-9_]{1,15}$/.test(result.data.username)
-    )
-      throw new XFailure('REJECTED', false);
+    const profile = parseMemberProfile(result);
     return {
-      providerAccountId: result.data.id,
-      displayName: result.data.name,
-      accountHandle: result.data.username,
+      providerAccountId: profile.id,
+      displayName: profile.name,
+      accountHandle: profile.username,
       ...tokens,
     };
   }
