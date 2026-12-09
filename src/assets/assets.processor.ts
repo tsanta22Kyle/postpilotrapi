@@ -175,6 +175,24 @@ export class AssetsProcessor implements OnModuleInit {
     return outputs;
   }
 
+  /** Mark a failed asset only while this job still owns its processing lease. */
+  private async markFinalProcessingFailure(
+    context: QueueHandlerContext,
+  ): Promise<void> {
+    await context.checkpoint();
+    await this.repository.transaction(async (tx) => {
+      const asset = await this.repository.lockAsset(tx, context.recordId);
+      await this.assertLease(tx, context, 'process');
+      if (
+        asset &&
+        !asset.deletedAt &&
+        asset.processingJobId === context.jobId &&
+        asset.status === 'PROCESSING'
+      )
+        await this.repository.markFailed(tx, asset.id);
+    });
+  }
+
   async process(context: QueueHandlerContext): Promise<void> {
     try {
       await context.checkpoint();
@@ -229,20 +247,8 @@ export class AssetsProcessor implements OnModuleInit {
       if (
         context.attemptNumber >= context.maxAttempts &&
         !context.signal.aborted
-      ) {
-        await context.checkpoint();
-        await this.repository.transaction(async (tx) => {
-          const asset = await this.repository.lockAsset(tx, context.recordId);
-          await this.assertLease(tx, context, 'process');
-          if (
-            asset &&
-            !asset.deletedAt &&
-            asset.processingJobId === context.jobId &&
-            asset.status === 'PROCESSING'
-          )
-            await this.repository.markFailed(tx, asset.id);
-        });
-      }
+      )
+        await this.markFinalProcessingFailure(context);
       throw error;
     }
   }
