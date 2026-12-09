@@ -44,22 +44,35 @@ function escapeMarkup(value: string): string {
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&apos;');
 }
-function supportedImage(data: Buffer): boolean {
+/** Identify a PNG by its fixed eight-byte signature. */
+function isPng(data: Buffer): boolean {
   return (
-    (data.length >= 8 &&
-      data
-        .subarray(0, 8)
-        .equals(
-          Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-        )) ||
-    (data.length >= 3 &&
-      data[0] === 0xff &&
-      data[1] === 0xd8 &&
-      data[2] === 0xff) ||
-    (data.length >= 12 &&
-      data.toString('ascii', 0, 4) === 'RIFF' &&
-      data.toString('ascii', 8, 12) === 'WEBP')
+    data.length >= 8 &&
+    data
+      .subarray(0, 8)
+      .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
   );
+}
+
+/** Identify a JPEG by its leading marker. */
+function isJpeg(data: Buffer): boolean {
+  return (
+    data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff
+  );
+}
+
+/** Identify a WebP image by its RIFF container header. */
+function isWebp(data: Buffer): boolean {
+  return (
+    data.length >= 12 &&
+    data.toString('ascii', 0, 4) === 'RIFF' &&
+    data.toString('ascii', 8, 12) === 'WEBP'
+  );
+}
+
+/** Accept only image formats supported by the preview renderer. */
+function supportedImage(data: Buffer): boolean {
+  return isPng(data) || isJpeg(data) || isWebp(data);
 }
 
 async function renderShape(
@@ -80,6 +93,20 @@ async function renderShape(
     .toBuffer();
   return image;
 }
+/** Choose the default font size and reject values outside renderer limits. */
+function previewFontSize(value: unknown): number {
+  const fontSize = value === undefined ? 32 : value;
+  if (
+    typeof fontSize !== 'number' ||
+    !Number.isInteger(fontSize) ||
+    fontSize < 1 ||
+    fontSize > 512
+  )
+    throw new Error('Invalid font size');
+  return fontSize;
+}
+
+/** Render one text layer with escaped markup and bounded dimensions. */
 async function renderText(
   properties: Record<string, unknown>,
   layerWidth: number,
@@ -92,14 +119,7 @@ async function renderText(
     properties.text.length > 4000
   )
     throw new Error('Invalid preview text');
-  const fontSize = properties.fontSize === undefined ? 32 : properties.fontSize;
-  if (
-    typeof fontSize !== 'number' ||
-    !Number.isInteger(fontSize) ||
-    fontSize < 1 ||
-    fontSize > 512
-  )
-    throw new Error('Invalid font size');
+  const fontSize = previewFontSize(properties.fontSize);
   const fill =
     properties.fill === undefined ? '#000000' : color(properties.fill);
   const markup = `<span foreground="${fill}">${escapeMarkup(properties.text)}</span>`;
@@ -116,6 +136,22 @@ async function renderText(
     .toBuffer();
   return image;
 }
+/** Accept only a single-frame image with a supported format and dimensions. */
+function hasValidImageMetadata(metadata: {
+  format?: string;
+  width?: number;
+  height?: number;
+  pages?: number;
+}): boolean {
+  return (
+    ['jpeg', 'png', 'webp'].includes(metadata.format ?? '') &&
+    Boolean(metadata.width) &&
+    Boolean(metadata.height) &&
+    (metadata.pages ?? 1) === 1
+  );
+}
+
+/** Load an authorized image and render it into the layer bounds. */
 async function renderImage(
   layer: DesignLayer,
   properties: Record<string, unknown>,
@@ -144,12 +180,7 @@ async function renderImage(
     animated: false,
   });
   const metadata = await imageSource.metadata();
-  if (
-    !['jpeg', 'png', 'webp'].includes(metadata.format ?? '') ||
-    !metadata.width ||
-    !metadata.height ||
-    (metadata.pages ?? 1) !== 1
-  )
+  if (!hasValidImageMetadata(metadata))
     throw new Error('Invalid preview image');
   const image = await imageSource
     .rotate()
@@ -221,6 +252,21 @@ function previewGeometry(
   return { properties, left, top, layerWidth, layerHeight };
 }
 
+/** Render a visible layer with the renderer for its supported type. */
+async function renderLayer(
+  layer: DesignLayer,
+  properties: Record<string, unknown>,
+  width: number,
+  height: number,
+  scale: number,
+  options: PreviewRenderOptions,
+): Promise<Buffer> {
+  if (layer.type === 'SHAPE') return renderShape(properties, width, height);
+  if (layer.type === 'TEXT')
+    return renderText(properties, width, height, scale);
+  return renderImage(layer, properties, width, height, options);
+}
+
 /** Renders a documented subset and rejects every unsupported visible feature. */
 export async function renderPreview(
   input: DesignInput,
@@ -261,18 +307,14 @@ export async function renderPreview(
     totalPixels += layerWidth * layerHeight;
     if (totalPixels > MAX_LAYER_PIXELS)
       throw new Error('Preview layers exceed resource limits');
-    const image =
-      layer.type === 'SHAPE'
-        ? await renderShape(properties, layerWidth, layerHeight)
-        : layer.type === 'TEXT'
-          ? await renderText(properties, layerWidth, layerHeight, scale)
-          : await renderImage(
-              layer,
-              properties,
-              layerWidth,
-              layerHeight,
-              options,
-            );
+    const image = await renderLayer(
+      layer,
+      properties,
+      layerWidth,
+      layerHeight,
+      scale,
+      options,
+    );
     aborted(options.signal);
     overlays.push({ input: image, left, top });
   }

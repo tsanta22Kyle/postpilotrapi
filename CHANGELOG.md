@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified preview image signatures and layer rendering.
+
 - Separated design asset validation and reference creation.
 
 - Clarified campaign edit and date rules.
