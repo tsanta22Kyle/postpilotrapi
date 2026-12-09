@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated Observe and Supabase configuration checks.
+
 - Clarified campaign text and calendar validation.
 
 - Separated brand pagination limit validation.
