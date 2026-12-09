@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented campaign persistence defaults.
+
 - Clarified brand pagination and role mapping.
 
 - Separated quota isolation and consumed post checks.

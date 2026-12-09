@@ -11,6 +11,7 @@ export class CampaignsRepository {
       .select('brandId')
       .first();
   }
+  /** Persist a new draft and supply database defaults for optional fields. */
   create(
     tx: Transaction,
     input: CampaignInput & {
