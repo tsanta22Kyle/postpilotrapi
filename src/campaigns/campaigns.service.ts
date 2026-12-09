@@ -73,8 +73,22 @@ export class CampaignsService {
     };
   }
   async create(subject: string, input: CampaignInput) {
-    return this.brands.withAccess(subject, input.brandId!, async (tx) => {
-      const campaign = await this.repository.create(tx, input);
+    const { brandId, name, objective, platforms } = input;
+    if (
+      brandId === undefined ||
+      name === undefined ||
+      objective === undefined ||
+      platforms === undefined
+    )
+      throw new BadRequestException('Invalid campaign');
+    return this.brands.withAccess(subject, brandId, async (tx) => {
+      const campaign = await this.repository.create(tx, {
+        ...input,
+        brandId,
+        name,
+        objective,
+        platforms,
+      });
       return this.map(campaign);
     });
   }

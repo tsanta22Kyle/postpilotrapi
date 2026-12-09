@@ -11,14 +11,22 @@ export class CampaignsRepository {
       .select('brandId')
       .first();
   }
-  create(tx: Transaction, input: CampaignInput) {
+  create(
+    tx: Transaction,
+    input: CampaignInput & {
+      brandId: string;
+      name: string;
+      objective: string;
+      platforms: string[];
+    },
+  ) {
     return tx.orm.public.Campaign.create({
-      brandId: input.brandId!,
-      name: input.name!,
-      objective: input.objective!,
+      brandId: input.brandId,
+      name: input.name,
+      objective: input.objective,
       brief: input.brief ?? null,
       targetAudience: input.targetAudience ?? [],
-      platforms: input.platforms!,
+      platforms: input.platforms,
       startDate: input.startDate ?? null,
       endDate: input.endDate ?? null,
       postsTarget: input.postsTarget ?? null,
