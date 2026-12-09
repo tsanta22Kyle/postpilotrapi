@@ -16,6 +16,7 @@ export class AssetsCleanupRecovery
   private timer?: ReturnType<typeof setInterval>;
   private inFlight?: Promise<void>;
   constructor(private readonly repository: AssetsWorkerRepository) {}
+  // Preserve promise rejections for synchronous validation or storage errors. skipcq: JS-0116
   async recoverOne(assetId: string): Promise<boolean> {
     return this.repository.transaction(async (tx) => {
       const asset = await this.repository.lockAsset(tx, assetId);
