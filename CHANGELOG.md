@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated LinkedIn token and profile validation.
+
 - Clarified Instagram Page selection and pagination.
 
 - Clarified Facebook Page selection and pagination.

@@ -36,6 +36,48 @@ export interface LinkedInPublication {
   };
 }
 
+type LinkedInToken = {
+  access_token?: unknown;
+  refresh_token?: unknown;
+  expires_in?: unknown;
+  scope?: unknown;
+};
+
+/** Validate the access token and its lifetime before using it. */
+function assertLinkedInToken(
+  token: LinkedInToken,
+): asserts token is LinkedInToken & {
+  access_token: string;
+  expires_in: number;
+} {
+  if (
+    !token ||
+    typeof token.access_token !== 'string' ||
+    !token.access_token ||
+    typeof token.expires_in !== 'number' ||
+    !Number.isFinite(token.expires_in) ||
+    token.expires_in <= 0 ||
+    token.expires_in > 315360000
+  )
+    throw new LinkedInFailure('REJECTED', false);
+}
+
+type LinkedInProfile = { sub?: unknown; name?: unknown; picture?: unknown };
+
+/** Validate the profile returned for the authenticated LinkedIn member. */
+function assertLinkedInProfile(
+  profile: LinkedInProfile,
+): asserts profile is LinkedInProfile & { sub: string; name: string } {
+  if (
+    !profile ||
+    typeof profile.sub !== 'string' ||
+    !/^[A-Za-z0-9_-]{1,256}$/.test(profile.sub) ||
+    typeof profile.name !== 'string' ||
+    !profile.name.trim()
+  )
+    throw new LinkedInFailure('REJECTED', false);
+}
+
 /** The caller must persist dispatch/attempt state and prevent duplicate or uncertain sends. */
 export class LinkedInAdapter implements SocialProvider {
   constructor(
@@ -134,45 +176,24 @@ export class LinkedInAdapter implements SocialProvider {
         body,
       },
     );
-    let token: {
-      access_token?: unknown;
-      refresh_token?: unknown;
-      expires_in?: unknown;
-      scope?: unknown;
-    };
+    let token: LinkedInToken;
     try {
       token = await tokenResponse.json();
     } catch {
       throw new LinkedInFailure('REJECTED', false);
     }
-    if (
-      !token ||
-      typeof token.access_token !== 'string' ||
-      !token.access_token ||
-      typeof token.expires_in !== 'number' ||
-      !Number.isFinite(token.expires_in) ||
-      token.expires_in <= 0 ||
-      token.expires_in > 315360000
-    )
-      throw new LinkedInFailure('REJECTED', false);
+    assertLinkedInToken(token);
     const profileResponse = await this.request(
       'https://api.linkedin.com/v2/userinfo',
       { headers: { Authorization: `Bearer ${token.access_token}` } },
     );
-    let profile: { sub?: unknown; name?: unknown; picture?: unknown };
+    let profile: LinkedInProfile;
     try {
       profile = await profileResponse.json();
     } catch {
       throw new LinkedInFailure('REJECTED', false);
     }
-    if (
-      !profile ||
-      typeof profile.sub !== 'string' ||
-      !/^[A-Za-z0-9_-]{1,256}$/.test(profile.sub) ||
-      typeof profile.name !== 'string' ||
-      !profile.name.trim()
-    )
-      throw new LinkedInFailure('REJECTED', false);
+    assertLinkedInProfile(profile);
     return {
       providerAccountId: profile.sub,
       displayName: profile.name,
