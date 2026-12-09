@@ -13,6 +13,7 @@ export type InstagramFailureCode =
   | 'UNKNOWN_OUTCOME'
   | 'NOT_READY'
   | 'ALREADY_PUBLISHED';
+/** Classify Instagram failures without exposing provider response details. */
 export class InstagramFailure extends Error {
   constructor(
     readonly code: InstagramFailureCode,
@@ -162,6 +163,7 @@ export class InstagramAdapter implements SocialProvider {
   private graph(path: string): string {
     return `https://graph.facebook.com/${this.config.apiVersion}/${path}`;
   }
+  /** Build the authorization URL for Instagram account access. */
   // Preserve asynchronous rejection for provider input errors. skipcq: JS-0116
   async authorizationUrl(input: {
     state: string;
@@ -182,6 +184,7 @@ export class InstagramAdapter implements SocialProvider {
     }).toString();
     return url.toString();
   }
+  /** Reject implicit account selection because a Page must be chosen. */
   // Preserve asynchronous rejection for provider input errors. skipcq: JS-0116
   async exchange(): Promise<ProviderIdentity> {
     throw new InstagramFailure('ACCOUNT_SELECTION_REQUIRED');
@@ -195,6 +198,7 @@ export class InstagramAdapter implements SocialProvider {
   }): Promise<{ pendingToken: string; permissions: string[] }> {
     throw new InstagramFailure('UNAVAILABLE');
   }
+  /** Check that the user token still grants the required permissions. */
   private async grantedPermissions(token: string): Promise<string[]> {
     const result = await this.request('me/permissions', token);
     if (!Array.isArray(result.data)) throw new InstagramFailure('REJECTED');
@@ -223,6 +227,7 @@ export class InstagramAdapter implements SocialProvider {
     return undefined;
   }
 
+  /** List eligible Pages linked to Instagram professional accounts. */
   async listPages(token: string): Promise<Array<{ id: string; name: string }>> {
     const result: Array<{ id: string; name: string }> = [];
     const seen = new Set<string>();
@@ -248,6 +253,7 @@ export class InstagramAdapter implements SocialProvider {
     }
     throw new InstagramFailure('REJECTED');
   }
+  /** Verify the selected Page and return its linked Instagram identity. */
   async selectPage(
     token: string,
     pageId: string,
@@ -290,6 +296,7 @@ export class InstagramAdapter implements SocialProvider {
     if (!response.ok) throw new InstagramFailure('REJECTED');
   }
 
+  /** Send a Graph request while preserving uncertain mutation outcomes. */
   private async request(
     path: string,
     token: string,
@@ -340,6 +347,7 @@ export class InstagramAdapter implements SocialProvider {
       throw new InstagramFailure('INVALID_INPUT');
   }
 
+  /** Create an image container using an approved HTTPS image URL. */
   async createContainer(
     input: Credentials & { imageUrl: string; caption: string },
   ): Promise<string> {
@@ -363,6 +371,7 @@ export class InstagramAdapter implements SocialProvider {
       throw new InstagramFailure('UNKNOWN_OUTCOME');
     return result.id;
   }
+  /** Read the processing status of an Instagram media container. */
   async getContainerStatus(input: Container): Promise<string> {
     if (!validId(input.accountId) || !validId(input.containerId))
       throw new InstagramFailure('INVALID_INPUT');
@@ -379,6 +388,7 @@ export class InstagramAdapter implements SocialProvider {
       throw new InstagramFailure('UNAVAILABLE', true);
     return result.status_code;
   }
+  /** Publish a finished container and avoid resending an already published one. */
   async publishContainer(input: Container): Promise<string> {
     const status = await this.getContainerStatus(input);
     assertContainerReady(status);
