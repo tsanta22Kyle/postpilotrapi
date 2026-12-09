@@ -49,6 +49,7 @@ export class XAdapter implements SocialProvider {
     )
       throw new Error('Invalid X configuration');
   }
+  // Preserve asynchronous rejection for provider input errors. skipcq: JS-0116
   async authorizationUrl(input: {
     state: string;
     codeChallenge: string;
@@ -195,6 +196,7 @@ export class XAdapter implements SocialProvider {
     };
   }
   /** Refresh tokens can rotate: the caller must serialize refresh and persist replacement tokens atomically. */
+  // Preserve asynchronous rejection for provider input errors. skipcq: JS-0116
   async refresh(refreshToken: string) {
     if (!refreshToken || typeof refreshToken !== 'string')
       throw new XFailure('INVALID_INPUT', false);
