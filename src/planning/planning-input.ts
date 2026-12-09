@@ -54,6 +54,23 @@ function timestamp(value: unknown): string {
     throw new BadRequestException('Invalid scheduledAt');
   return instant.toISOString();
 }
+/** Validate required and optional planning text fields. */
+function validatePlanningText(value: Record<string, unknown>): void {
+  for (const key of ['topic', 'objective'] as const)
+    if (
+      typeof value[key] !== 'string' ||
+      !(value[key] as string).trim() ||
+      (value[key] as string).length > 2000
+    )
+      throw new BadRequestException(`Invalid ${key}`);
+  for (const key of ['angle', 'notes'] as const)
+    if (
+      value[key] !== undefined &&
+      (typeof value[key] !== 'string' || (value[key] as string).length > 5000)
+    )
+      throw new BadRequestException(`Invalid ${key}`);
+}
+
 /** Validate a planning item and reject duplicate identifiers. */
 function parsePlanningItem(raw: unknown, ids: Set<string>): PlannedItemInput {
   const value = object(raw);
@@ -73,19 +90,7 @@ function parsePlanningItem(raw: unknown, ids: Set<string>): PlannedItemInput {
     )
   )
     throw new BadRequestException('Invalid planning item');
-  for (const key of ['topic', 'objective'] as const)
-    if (
-      typeof value[key] !== 'string' ||
-      !(value[key] as string).trim() ||
-      (value[key] as string).length > 2000
-    )
-      throw new BadRequestException(`Invalid ${key}`);
-  for (const key of ['angle', 'notes'] as const)
-    if (
-      value[key] !== undefined &&
-      (typeof value[key] !== 'string' || (value[key] as string).length > 5000)
-    )
-      throw new BadRequestException(`Invalid ${key}`);
+  validatePlanningText(value);
   if (typeof value.platform !== 'string' || !platforms.includes(value.platform))
     throw new BadRequestException('Invalid platform');
   if (
