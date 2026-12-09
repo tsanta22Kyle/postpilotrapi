@@ -80,6 +80,7 @@ export class InstagramAdapter implements SocialProvider {
     throw new InstagramFailure('ACCOUNT_SELECTION_REQUIRED');
   }
   /** Blocked until outbound telemetry cannot capture the client secret in Meta's documented GET URL. */
+  // Preserve promise rejections for synchronous validation or storage errors. skipcq: JS-0116
   async beginPageSelection(_input: {
     code: string;
     codeVerifier: string;

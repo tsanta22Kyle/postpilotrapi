@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented asynchronous instagram error behavior.
+
 - Documented asynchronous storage error behavior.
 
 - Documented asynchronous assets error behavior.
