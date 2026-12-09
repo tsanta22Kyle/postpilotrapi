@@ -84,15 +84,11 @@ function assertLayerMetadata(
     throw new BadRequestException('Invalid design layer');
 }
 
-/** Validate one editable layer and keep its identifier and order unique. */
-function parseLayer(
-  value: unknown,
-  ids: Set<string>,
-  order: Set<number>,
-): DesignLayer {
-  const layer = record(value);
-  assertLayerMetadata(layer);
-  const properties = record(layer.properties);
+/** Validate text content and asset requirements for a particular layer. */
+function validateLayerContent(
+  layer: Record<string, unknown> & { type: string },
+  properties: Record<string, unknown>,
+): void {
   if (
     layer.type === 'TEXT' &&
     (typeof properties.text !== 'string' ||
@@ -111,6 +107,18 @@ function parseLayer(
     typeof layer.assetId !== 'string'
   )
     throw new BadRequestException('Image layer requires an asset');
+}
+
+/** Validate one editable layer and keep its identifier and order unique. */
+function parseLayer(
+  value: unknown,
+  ids: Set<string>,
+  order: Set<number>,
+): DesignLayer {
+  const layer = record(value);
+  assertLayerMetadata(layer);
+  const properties = record(layer.properties);
+  validateLayerContent(layer, properties);
   if (ids.has(layer.id) || order.has(layer.zIndex as number))
     throw new BadRequestException('Duplicate layer identifier or order');
   ids.add(layer.id);

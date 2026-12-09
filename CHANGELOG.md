@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated design layer content and asset validation.
+
 - Separated brand kit logo and guideline checks.
 
 - Separated quota outcome and transition validation.
