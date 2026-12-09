@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated brand pagination limit validation.
+
 - Separated exact-key object version collection.
 
 - Mapped supported asset MIME types to filename extensions.

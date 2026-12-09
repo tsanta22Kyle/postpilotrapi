@@ -100,13 +100,8 @@ export function parseBrandInput(input: unknown, create: boolean): BrandInput {
   };
 }
 
-/** Validate cursor pagination and apply the default page size. */
-export function parsePagination(
-  cursor: unknown,
-  limit: unknown,
-): { cursor?: string; limit: number } {
-  if (cursor !== undefined && (typeof cursor !== 'string' || !isUuid(cursor)))
-    throw new BadRequestException('Invalid cursor');
+/** Parse the bounded page size supplied by a client. */
+function parsePageLimit(limit: unknown): number {
   if (
     limit !== undefined &&
     (typeof limit !== 'string' || !/^[0-9]+$/.test(limit))
@@ -115,5 +110,15 @@ export function parsePagination(
   const count = limit === undefined ? 20 : Number(limit);
   if (!Number.isSafeInteger(count) || count < 1 || count > 100)
     throw new BadRequestException('Invalid limit');
-  return { cursor, limit: count };
+  return count;
+}
+
+/** Validate cursor pagination and apply the default page size. */
+export function parsePagination(
+  cursor: unknown,
+  limit: unknown,
+): { cursor?: string; limit: number } {
+  if (cursor !== undefined && (typeof cursor !== 'string' || !isUuid(cursor)))
+    throw new BadRequestException('Invalid cursor');
+  return { cursor, limit: parsePageLimit(limit) };
 }
