@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Isolated social connection request validation from OAuth state setup.
+
 - Named durable queue state access and its error boundary.
 
 - Named and documented publication date filter parsing.

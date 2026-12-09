@@ -122,6 +122,22 @@ function assertValidCallback(
     throw new BadRequestException('Invalid OAuth callback');
 }
 
+/** Validate the requested brand, platform and optional redirect. */
+function validateConnectionRequest(input: StartInput): void {
+  if (
+    !input ||
+    typeof input !== 'object' ||
+    Object.keys(input).some(
+      (k) => !['brandId', 'platform', 'redirectUri'].includes(k),
+    ) ||
+    typeof input.brandId !== 'string' ||
+    !isUuid(input.brandId) ||
+    !SOCIAL_PLATFORMS.includes(input.platform) ||
+    (input.redirectUri !== undefined && typeof input.redirectUri !== 'string')
+  )
+    throw new BadRequestException('Invalid social connection request');
+}
+
 @Injectable()
 export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
   private readonly key: Buffer;
@@ -179,18 +195,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
     await this.repository.purgeExpired(new Date());
   }
   async start(subject: string, input: StartInput) {
-    if (
-      !input ||
-      typeof input !== 'object' ||
-      Object.keys(input).some(
-        (k) => !['brandId', 'platform', 'redirectUri'].includes(k),
-      ) ||
-      typeof input.brandId !== 'string' ||
-      !isUuid(input.brandId) ||
-      !SOCIAL_PLATFORMS.includes(input.platform) ||
-      (input.redirectUri !== undefined && typeof input.redirectUri !== 'string')
-    )
-      throw new BadRequestException('Invalid social connection request');
+    validateConnectionRequest(input);
     const redirectUri = validateRedirect(
       input.redirectUri ?? this.allowedRedirects[0],
       this.allowedRedirects,
