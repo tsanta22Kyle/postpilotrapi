@@ -322,6 +322,24 @@ export class TikTokAdapter implements SocialProvider {
       return false;
     }
   }
+  /** Check media constraints before asking TikTok to fetch a photo. */
+  private invalidPhoto(photo: PhotoPublication['photos'][number]): boolean {
+    return (
+      !photo ||
+      !this.mediaUrl(photo.url) ||
+      !['image/jpeg', 'image/webp'].includes(photo.mimeType) ||
+      !Number.isSafeInteger(photo.sizeBytes) ||
+      photo.sizeBytes <= 0 ||
+      photo.sizeBytes > 20000000 ||
+      !Number.isInteger(photo.width) ||
+      !Number.isInteger(photo.height) ||
+      photo.width <= 0 ||
+      photo.height <= 0 ||
+      photo.width > 1080 ||
+      photo.height > 1080
+    );
+  }
+
   async publishPhoto(
     input: PhotoPublication,
   ): Promise<{ publishId: string; status: 'PROCESSING' }> {
@@ -355,21 +373,7 @@ export class TikTokAdapter implements SocialProvider {
       (input.description !== undefined &&
         (typeof input.description !== 'string' ||
           input.description.length > 4000)) ||
-      input.photos.some(
-        (p) =>
-          !p ||
-          !this.mediaUrl(p.url) ||
-          !['image/jpeg', 'image/webp'].includes(p.mimeType) ||
-          !Number.isSafeInteger(p.sizeBytes) ||
-          p.sizeBytes <= 0 ||
-          p.sizeBytes > 20000000 ||
-          !Number.isInteger(p.width) ||
-          !Number.isInteger(p.height) ||
-          p.width <= 0 ||
-          p.height <= 0 ||
-          p.width > 1080 ||
-          p.height > 1080,
-      )
+      input.photos.some((photo) => this.invalidPhoto(photo))
     )
       throw new TikTokFailure('INVALID_INPUT', false);
     const headers = auth(input.accessToken);

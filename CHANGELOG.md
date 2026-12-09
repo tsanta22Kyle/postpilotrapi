@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Isolated TikTok photo media validation from publication setup.
+
 - Separated database and Supabase issuer startup configuration checks.
 
 - Isolated Facebook response error classification from request handling.
