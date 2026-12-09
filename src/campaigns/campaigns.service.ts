@@ -124,7 +124,7 @@ export class CampaignsService {
       };
     });
   }
-  async get(subject: string, id: string) {
+  get(subject: string, id: string) {
     return this.withCampaign(subject, id, async (tx, brandId) => {
       const campaign = await this.repository.find(tx, id, brandId);
       if (!campaign) throw new NotFoundException('Campaign not found');
@@ -148,7 +148,7 @@ export class CampaignsService {
       return this.map(updated);
     });
   }
-  async archive(subject: string, id: string) {
+  archive(subject: string, id: string) {
     return this.withCampaign(subject, id, async (tx, brandId) => {
       const current = await this.repository.findForUpdate(tx, id, brandId);
       if (!current) throw new NotFoundException('Campaign not found');
