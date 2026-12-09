@@ -6,7 +6,7 @@ import {
   NotImplementedException,
 } from '@nestjs/common';
 import { isUuid, parsePagination } from '../brands/brand-input.js';
-import { BrandsService } from '../brands/brands.service.js';
+import { BrandsService, type Transaction } from '../brands/brands.service.js';
 import { PublicationsRepository } from './publications.repository.js';
 import { assertCanCancel, assertCanRetry } from './publication-policy.js';
 import { validateSchedule } from './publication-input.js';
@@ -157,27 +157,52 @@ export class PublicationsService {
     if (!post) throw new NotFoundException('Publication not found');
     return post.brandId;
   }
+
+  /** Load the publication and its associated records within the authorized brand. */
+  private async findVisiblePublication(
+    tx: Transaction,
+    id: string,
+    brandId: string,
+  ) {
+    const row = await this.repository.find(tx, id);
+    const post =
+      row && (await this.repository.findPost(tx, row.postId, brandId));
+    const account =
+      row &&
+      (await this.repository.findAccount(tx, row.socialAccountId, brandId));
+    if (!row || !post || !account)
+      throw new NotFoundException('Publication not found');
+    return { row, account };
+  }
+
+  /** Lock a publication and confirm its post belongs to the authorized brand. */
+  private async lockVisiblePublication(
+    tx: Transaction,
+    id: string,
+    brandId: string,
+  ) {
+    const row = await this.repository.lock(tx, id);
+    const post =
+      row && (await this.repository.findPost(tx, row.postId, brandId));
+    if (!row || !post) throw new NotFoundException('Publication not found');
+    return row;
+  }
+
   async get(subject: string, id: string) {
     const brandId = await this.locate(id);
     return this.brands.withAccess(subject, brandId, async (tx) => {
-      const row = await this.repository.find(tx, id);
-      const post =
-        row && (await this.repository.findPost(tx, row.postId, brandId));
-      const account =
-        row &&
-        (await this.repository.findAccount(tx, row.socialAccountId, brandId));
-      if (!row || !post || !account)
-        throw new NotFoundException('Publication not found');
+      const { row, account } = await this.findVisiblePublication(
+        tx,
+        id,
+        brandId,
+      );
       return this.map(row, account.platform);
     });
   }
   async cancel(subject: string, id: string): Promise<void> {
     const brandId = await this.locate(id);
     await this.brands.withAccess(subject, brandId, async (tx) => {
-      const row = await this.repository.lock(tx, id);
-      const post =
-        row && (await this.repository.findPost(tx, row.postId, brandId));
-      if (!row || !post) throw new NotFoundException('Publication not found');
+      const row = await this.lockVisiblePublication(tx, id, brandId);
       assertCanCancel(row);
       const job = await this.repository.lockJob(tx, row.jobId);
       if (!job || !['PENDING', 'BLOCKED'].includes(job.status))

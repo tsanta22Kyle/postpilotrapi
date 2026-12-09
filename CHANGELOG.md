@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated authorized publication record loading.
+
 - Separated publication integration fixture cleanup.
 
 - Separated publication destination option checks.
