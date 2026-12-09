@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented the bounded post query filter exception.
+
 - Clarified Pinterest OAuth configuration and URL checks.
 
 - Clarified provider timeout validation and error status handling.

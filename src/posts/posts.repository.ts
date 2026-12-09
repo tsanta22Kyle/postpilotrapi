@@ -54,6 +54,7 @@ export class PostsRepository {
       sortOrder,
     });
   }
+  // Independent optional filters keep the query explicit. skipcq: JS-R1005
   list(tx: Transaction, filters: PostFilters) {
     let query = tx.orm.public.Post.where({
       brandId: filters.brandId,
