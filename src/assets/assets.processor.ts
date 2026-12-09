@@ -59,6 +59,20 @@ async function readImageDimensions(
   return { width: metadata.width, height: metadata.height };
 }
 
+/** Confirm that a tombstone has a matching scheduled cleanup job. */
+function hasCleanupIntent(
+  asset: {
+    deletedAt: Date | null;
+    cleanupJobId: string | null;
+    cleanupRunAt: Date | null;
+  },
+  jobId: string,
+): boolean {
+  return Boolean(
+    asset.deletedAt && asset.cleanupJobId === jobId && asset.cleanupRunAt,
+  );
+}
+
 @Injectable()
 export class AssetsProcessor implements OnModuleInit {
   constructor(
@@ -236,12 +250,7 @@ export class AssetsProcessor implements OnModuleInit {
     await context.checkpoint();
     await this.repository.transaction(async (tx) => {
       const asset = await this.repository.lockAsset(tx, context.recordId);
-      if (
-        !asset ||
-        !asset.deletedAt ||
-        asset.cleanupJobId !== context.jobId ||
-        !asset.cleanupRunAt
-      )
+      if (!asset || !hasCleanupIntent(asset, context.jobId))
         throw new Error('Asset cleanup not ready');
       if (!(await this.repository.isCleanupDue(tx, context.recordId)))
         throw new Error('Asset cleanup not ready');

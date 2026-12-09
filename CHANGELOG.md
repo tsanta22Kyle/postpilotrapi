@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified asset cleanup intent validation.
+
 - Clarified AI provider token usage validation.
 
 - Configured ECMAScript module parsing for repository analysis.
