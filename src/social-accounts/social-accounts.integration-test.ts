@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import assert from 'node:assert/strict';
 import { DatabaseService } from '../core/database.service.js';
 import { AccountService } from '../account/account.service.js';
 import { AccountRepository } from '../account/account.repository.js';
@@ -74,9 +75,8 @@ describe.skipIf(!url)('social OAuth persistence on PostgreSQL', () => {
         platform: 'PINTEREST',
         redirectUri: 'https://app.example/settings',
       });
-      const state = new URL(started.authorizationUrl).searchParams.get(
-        'state',
-      )!;
+      const state = new URL(started.authorizationUrl).searchParams.get('state');
+      assert.ok(state);
       const responses = await Promise.allSettled([
         service.callback({ state, code: 'code' }),
         service.callback({ state, code: 'code' }),
@@ -100,7 +100,8 @@ describe.skipIf(!url)('social OAuth persistence on PostgreSQL', () => {
       const stored = await db.db.orm.public.SocialAccount.where({
         id: accounts[0].id,
       }).first();
-      expect(stored!.tokenEncrypted).not.toContain('access-secret');
+      assert.ok(stored);
+      expect(stored.tokenEncrypted).not.toContain('access-secret');
       const internal = await service.withConnectedAccount(
         owner,
         accounts[0].id,
@@ -153,7 +154,8 @@ describe.skipIf(!url)('social OAuth persistence on PostgreSQL', () => {
       });
       const failedState = new URL(failed.authorizationUrl).searchParams.get(
         'state',
-      )!;
+      );
+      assert.ok(failedState);
       expect(
         await service.callback({ state: failedState, error: 'access_denied' }),
       ).toBe('https://app.example/settings?oauth=error');
@@ -167,7 +169,8 @@ describe.skipIf(!url)('social OAuth persistence on PostgreSQL', () => {
       });
       const expiredState = new URL(expired.authorizationUrl).searchParams.get(
         'state',
-      )!;
+      );
+      assert.ok(expiredState);
       await db.db.orm.public.SocialOAuthState.where({
         stateHash: digestState(expiredState),
       }).update({ expiresAt: new Date(0) });

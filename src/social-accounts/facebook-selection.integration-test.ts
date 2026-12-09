@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import assert from 'node:assert/strict';
 import { DatabaseService } from '../core/database.service.js';
 import { AccountService } from '../account/account.service.js';
 import { AccountRepository } from '../account/account.repository.js';
@@ -66,16 +67,19 @@ describe.skipIf(!url)('Facebook Page selection on PostgreSQL', () => {
         brandId: brand.id,
         platform: 'FACEBOOK',
       });
-      const state = new URL(start.authorizationUrl).searchParams.get('state')!;
+      const state = new URL(start.authorizationUrl).searchParams.get('state');
+      assert.ok(state);
       const redirected = await service.callback({ state, code: 'code' });
       const redirect = new URL(redirected);
       expect(redirect.searchParams.get('oauth')).toBe('select_page');
       expect(redirected).not.toContain('user-secret');
-      const selectionId = redirect.searchParams.get('selectionId')!;
+      const selectionId = redirect.searchParams.get('selectionId');
+      assert.ok(selectionId);
       const stored = await db.db.orm.public.SocialPageSelection.where({
         selectionHash: digestState(selectionId),
       }).first();
-      expect(stored!.tokenEncrypted).not.toContain('user-secret');
+      assert.ok(stored);
+      expect(stored.tokenEncrypted).not.toContain('user-secret');
       await expect(
         service.listFacebookPages(outsider, selectionId),
       ).rejects.toThrow();
@@ -121,10 +125,12 @@ describe.skipIf(!url)('Facebook Page selection on PostgreSQL', () => {
       });
       const stateAgain = new URL(startAgain.authorizationUrl).searchParams.get(
         'state',
-      )!;
+      );
+      assert.ok(stateAgain);
       const selectionAgain = new URL(
         await service.callback({ state: stateAgain, code: 'code' }),
-      ).searchParams.get('selectionId')!;
+      ).searchParams.get('selectionId');
+      assert.ok(selectionAgain);
       await db.db.orm.public.SocialPageSelection.where({
         selectionHash: digestState(selectionAgain),
       }).update({ expiresAt: new Date(0) });
