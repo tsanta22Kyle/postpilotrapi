@@ -133,6 +133,40 @@ function validateBoardOptions(options: {
     throw new PinterestFailure('INVALID_INPUT', false);
 }
 
+/** Validate and map the provider account returned after authorization. */
+function parseAccount(account: Record<string, unknown>): {
+  providerAccountId: string;
+  displayName: string;
+  accountHandle: string;
+  avatarUrl?: string;
+} {
+  if (
+    typeof account.id !== 'string' ||
+    !ID.test(account.id) ||
+    typeof account.username !== 'string' ||
+    !account.username ||
+    account.username.length > 255
+  )
+    throw new PinterestFailure('UNAVAILABLE', false);
+  const displayName =
+    typeof account.business_name === 'string' &&
+    account.business_name.trim() &&
+    account.business_name.length <= 255
+      ? account.business_name
+      : account.username;
+  const avatarUrl =
+    typeof account.profile_image === 'string' &&
+    validHttps(account.profile_image)
+      ? account.profile_image
+      : undefined;
+  return {
+    providerAccountId: account.id,
+    displayName,
+    accountHandle: account.username,
+    ...(avatarUrl ? { avatarUrl } : {}),
+  };
+}
+
 /** The caller owns durable attempt state and must not replay unknown outcomes. */
 export class PinterestAdapter implements SocialProvider {
   constructor(
@@ -284,30 +318,8 @@ export class PinterestAdapter implements SocialProvider {
       method: 'GET',
       headers: accessHeader(token.accessToken),
     });
-    if (
-      typeof account.id !== 'string' ||
-      !ID.test(account.id) ||
-      typeof account.username !== 'string' ||
-      !account.username ||
-      account.username.length > 255
-    )
-      throw new PinterestFailure('UNAVAILABLE', false);
-    const displayName =
-      typeof account.business_name === 'string' &&
-      account.business_name.trim() &&
-      account.business_name.length <= 255
-        ? account.business_name
-        : account.username;
-    const avatarUrl =
-      typeof account.profile_image === 'string' &&
-      validHttps(account.profile_image)
-        ? account.profile_image
-        : undefined;
     return {
-      providerAccountId: account.id,
-      displayName,
-      accountHandle: account.username,
-      ...(avatarUrl ? { avatarUrl } : {}),
+      ...parseAccount(account),
       ...token,
     };
   }
