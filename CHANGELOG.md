@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented asynchronous storage mocks in asset integration tests.
+
 - Documented x provider asynchronous error contracts.
 
 - Documented tiktok provider asynchronous error contracts.

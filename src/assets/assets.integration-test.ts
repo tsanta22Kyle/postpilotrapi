@@ -38,24 +38,24 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
         sizeBytes: png.length,
         mimeType: 'image/png',
       }),
+      // Mock the storage API as asynchronous. skipcq: JS-0116
       openRead: vi.fn().mockImplementation(async () => ({
         ContentLength: png.length,
         ContentType: 'image/png',
         Body: Readable.from([png]),
       })),
-      putDerivative: vi
-        .fn()
-        .mockImplementation(
-          async (ref: { variant: string }) => `version-${ref.variant}`,
-        ),
-      createReadUrl: vi
-        .fn()
-        .mockImplementation(
-          async (_ref: unknown, version: string) =>
-            `https://download.invalid/${version}`,
-        ),
+      putDerivative: vi.fn().mockImplementation(
+        // Mock the storage API as asynchronous. skipcq: JS-0116
+        async (ref: { variant: string }) => `version-${ref.variant}`,
+      ),
+      createReadUrl: vi.fn().mockImplementation(
+        // Mock the storage API as asynchronous. skipcq: JS-0116
+        async (_ref: unknown, version: string) =>
+          `https://download.invalid/${version}`,
+      ),
       deleteAllVersions: vi
         .fn()
+        // Mock the storage API as asynchronous. skipcq: JS-0116
         .mockImplementation(async (ref: { variant: string }) => {
           if (ref.variant === 'original') originalVersions.clear();
         }),
@@ -351,6 +351,7 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
         sizeBytes: bytes.length,
         mimeType: 'image/png',
       }),
+      // Mock the storage API as asynchronous. skipcq: JS-0116
       openRead: vi.fn().mockImplementation(async () => ({
         ContentLength: bytes.length,
         ContentType: 'image/png',
