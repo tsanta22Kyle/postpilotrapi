@@ -58,12 +58,14 @@ function assertRetryDestination(
     throw new ConflictException('Publication cannot be retried');
 }
 
+/** Provide brand-authorized publication reads and cancellation. */
 @Injectable()
 export class PublicationsService {
   constructor(
     private readonly repository: PublicationsRepository,
     private readonly brands: BrandsService,
   ) {}
+  /** Map a publication record and platform to the API response. */
   private map(row: Row, platform: string) {
     return {
       id: row.id,
@@ -87,6 +89,7 @@ export class PublicationsService {
       createdAt: row.createdAt,
     };
   }
+  /** Validate scheduling input and report that scheduling is unavailable. */
   // Keep validation and unavailable-route errors as promise rejections. skipcq: JS-0116
   async schedule(
     _subject: string,
@@ -98,6 +101,7 @@ export class PublicationsService {
       'Publication scheduling is not available',
     );
   }
+  /** List publications belonging to posts in an authorized brand. */
   // Keep validation and unavailable-route errors as promise rejections. skipcq: JS-0116
   async list(subject: string, input: Record<string, unknown>) {
     if (typeof input.brandId !== 'string' || !isUuid(input.brandId))
@@ -150,6 +154,7 @@ export class PublicationsService {
       };
     });
   }
+  /** Resolve a publication brand without exposing missing records. */
   private async locate(id: string) {
     if (!isUuid(id)) throw new NotFoundException('Publication not found');
     const row = await this.repository.findPostId(id);
@@ -188,6 +193,7 @@ export class PublicationsService {
     return row;
   }
 
+  /** Return an authorized publication and its social platform. */
   async get(subject: string, id: string) {
     const brandId = await this.locate(id);
     return this.brands.withAccess(subject, brandId, async (tx) => {
@@ -199,6 +205,7 @@ export class PublicationsService {
       return this.map(row, account.platform);
     });
   }
+  /** Cancel an eligible publication and its pending job atomically. */
   async cancel(subject: string, id: string): Promise<void> {
     const brandId = await this.locate(id);
     await this.brands.withAccess(subject, brandId, async (tx) => {
@@ -211,6 +218,7 @@ export class PublicationsService {
       await this.repository.cancel(tx, id);
     });
   }
+  /** Check retry eligibility before reporting retry as unavailable. */
   async retry(subject: string, id: string): Promise<never> {
     const brandId = await this.locate(id);
     return this.brands.withAccess(subject, brandId, async (tx) => {
