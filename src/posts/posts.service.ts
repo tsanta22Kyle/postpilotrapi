@@ -36,6 +36,35 @@ const transitions: Record<string, string[]> = {
   APPROVED: ['DRAFT', 'IN_REVIEW', 'APPROVED', 'ARCHIVED'],
 };
 
+/** Enforce status transition and editing rules before updating a locked post. */
+function validatePostUpdate(
+  current: Pick<PostRecord, 'status' | 'postType' | 'format'>,
+  input: UpdatePostInput,
+): void {
+  const allowed = transitions[current.status];
+  if (
+    !allowed ||
+    (input.status !== undefined && !allowed.includes(input.status))
+  )
+    throw new ConflictException('Invalid post status transition');
+  if (
+    current.status === 'PLANNED' &&
+    input.status !== undefined &&
+    (!(input.postType ?? current.postType) || !(input.format ?? current.format))
+  )
+    throw new ConflictException(
+      'Post type and format are required before leaving planning',
+    );
+  if (
+    current.status === 'APPROVED' &&
+    Object.keys(input).some((key) => key !== 'status') &&
+    !['DRAFT', 'IN_REVIEW'].includes(input.status ?? '')
+  )
+    throw new ConflictException(
+      'Return the post to draft or review before editing',
+    );
+}
+
 @Injectable()
 export class PostsService {
   constructor(
@@ -144,29 +173,7 @@ export class PostsService {
     return this.withPost(subject, id, async (tx, brandId) => {
       const current = await this.repository.lock(tx, id, brandId);
       if (!current) throw new NotFoundException('Post not found');
-      const allowed = transitions[current.status];
-      if (
-        !allowed ||
-        (input.status !== undefined && !allowed.includes(input.status))
-      )
-        throw new ConflictException('Invalid post status transition');
-      if (
-        current.status === 'PLANNED' &&
-        input.status !== undefined &&
-        (!(input.postType ?? current.postType) ||
-          !(input.format ?? current.format))
-      )
-        throw new ConflictException(
-          'Post type and format are required before leaving planning',
-        );
-      if (
-        current.status === 'APPROVED' &&
-        Object.keys(input).some((key) => key !== 'status') &&
-        !['DRAFT', 'IN_REVIEW'].includes(input.status ?? '')
-      )
-        throw new ConflictException(
-          'Return the post to draft or review before editing',
-        );
+      validatePostUpdate(current, input);
       const post = await this.repository.update(tx, id, brandId, input);
       if (!post) throw new NotFoundException('Post not found');
       const design = await this.repository.findDesign(tx, id);
