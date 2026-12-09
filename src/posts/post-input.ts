@@ -119,6 +119,34 @@ function parseReferenceAssets(value: unknown): string[] {
   return references;
 }
 
+/** Validate the post type and its visual format. */
+function parsePostFormat(
+  data: Record<string, unknown>,
+): Pick<CreatePostInput, 'postType' | 'format'> {
+  if (
+    typeof data.postType !== 'string' ||
+    !['IMAGE', 'TEXT'].includes(data.postType) ||
+    typeof data.format !== 'string' ||
+    !['SQUARE', 'PORTRAIT', 'LANDSCAPE'].includes(data.format)
+  )
+    throw new BadRequestException('Invalid post type or format');
+  return {
+    postType: data.postType as CreatePostInput['postType'],
+    format: data.format as CreatePostInput['format'],
+  };
+}
+
+/** Require a bounded brief with enough non-whitespace content. */
+function parsePostBrief(value: unknown): string {
+  if (
+    typeof value !== 'string' ||
+    value.trim().length < 5 ||
+    value.length > 5000
+  )
+    throw new BadRequestException('Invalid brief');
+  return value;
+}
+
 /** Validate a new post and apply defaults for optional references. */
 export function parseCreatePost(input: unknown): CreatePostInput {
   const data = record(input);
@@ -140,19 +168,8 @@ export function parseCreatePost(input: unknown): CreatePostInput {
     throw new BadRequestException('Invalid post');
   const brandId = requireUuid(data.brandId, 'brandId');
   const selected = parsePlatforms(data.platforms);
-  if (
-    typeof data.postType !== 'string' ||
-    !['IMAGE', 'TEXT'].includes(data.postType) ||
-    typeof data.format !== 'string' ||
-    !['SQUARE', 'PORTRAIT', 'LANDSCAPE'].includes(data.format)
-  )
-    throw new BadRequestException('Invalid post type or format');
-  if (
-    typeof data.brief !== 'string' ||
-    data.brief.trim().length < 5 ||
-    data.brief.length > 5000
-  )
-    throw new BadRequestException('Invalid brief');
+  const postFormat = parsePostFormat(data);
+  const brief = parsePostBrief(data.brief);
   const references = parseReferenceAssets(data.referenceAssetIds);
   return {
     brandId,
@@ -160,9 +177,8 @@ export function parseCreatePost(input: unknown): CreatePostInput {
       ? {}
       : { campaignId: requireUuid(data.campaignId, 'campaignId') }),
     platforms: selected,
-    postType: data.postType as CreatePostInput['postType'],
-    format: data.format as CreatePostInput['format'],
-    brief: data.brief,
+    ...postFormat,
+    brief,
     ...(data.scheduledAt === undefined
       ? {}
       : { scheduledAt: dateTime(data.scheduledAt) }),
