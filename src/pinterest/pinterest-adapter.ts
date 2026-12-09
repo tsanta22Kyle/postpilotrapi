@@ -46,19 +46,39 @@ const SCOPES = [
 const ID = /^\d{1,32}$/;
 const API = 'https://api.pinterest.com/v5';
 
+/** Detect user credentials that must not appear in provider URLs. */
+function hasUrlCredentials(url: URL): boolean {
+  return Boolean(url.username || url.password);
+}
+
+/** Reject non-HTTPS URLs, embedded credentials and fragments. */
 function validHttps(value: string): boolean {
   try {
     const url = new URL(value);
     return (
       url.protocol === 'https:' &&
-      !url.username &&
-      !url.password &&
+      !hasUrlCredentials(url) &&
       !url.hash &&
       Boolean(url.hostname)
     );
   } catch {
     return false;
   }
+}
+
+/** Validate the identifier accepted by Pinterest's OAuth endpoints. */
+function isValidClientId(value: unknown): boolean {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,255}$/.test(value);
+}
+
+/** Reject missing or excessively long OAuth client secrets. */
+function isValidClientSecret(value: unknown): boolean {
+  return typeof value === 'string' && value.length > 0 && value.length <= 4096;
+}
+
+/** Ensure OAuth state is present and within the accepted size limit. */
+function isValidOAuthState(value: unknown): boolean {
+  return typeof value === 'string' && value.length > 0 && value.length <= 1024;
 }
 function accessHeader(token: string): Record<string, string> {
   if (
@@ -175,11 +195,8 @@ export class PinterestAdapter implements SocialProvider {
   ) {
     if (
       !config ||
-      typeof config.clientId !== 'string' ||
-      !/^[A-Za-z0-9_-]{1,255}$/.test(config.clientId) ||
-      typeof config.clientSecret !== 'string' ||
-      !config.clientSecret ||
-      config.clientSecret.length > 4096
+      !isValidClientId(config.clientId) ||
+      !isValidClientSecret(config.clientSecret)
     )
       throw new Error('Invalid Pinterest configuration');
   }
@@ -191,9 +208,7 @@ export class PinterestAdapter implements SocialProvider {
   }): Promise<string> {
     if (
       !input ||
-      typeof input.state !== 'string' ||
-      !input.state ||
-      input.state.length > 1024 ||
+      !isValidOAuthState(input.state) ||
       !validHttps(input.callbackUrl)
     )
       throw new PinterestFailure('INVALID_INPUT', false);
