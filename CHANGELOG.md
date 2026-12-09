@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated database and Supabase issuer startup configuration checks.
+
 - Isolated Facebook response error classification from request handling.
 
 - Documented asynchronous social-accounts error behavior.
