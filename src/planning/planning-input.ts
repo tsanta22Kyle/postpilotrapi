@@ -30,11 +30,13 @@ const contentTypes = [
   'TESTIMONIAL',
   'ANNOUNCEMENT',
 ];
+/** Require an object before reading planning fields. */
 function object(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input))
     throw new BadRequestException('Invalid planning input');
   return input as Record<string, unknown>;
 }
+/** Convert a valid offset date-time to UTC without accepting invalid calendar dates. */
 function timestamp(value: unknown): string {
   if (typeof value !== 'string')
     throw new BadRequestException('Invalid scheduledAt');
@@ -43,12 +45,12 @@ function timestamp(value: unknown): string {
       value,
     );
   if (!match) throw new BadRequestException('Invalid scheduledAt');
-  const [, y, m, d] = match,
-    calendar = new Date(`${y}-${m}-${d}T00:00:00Z`),
-    instant = new Date(value);
+  const [, year, month, day] = match;
+  const calendar = new Date(`${year}-${month}-${day}T00:00:00Z`);
+  const instant = new Date(value);
   if (
     !Number.isFinite(calendar.getTime()) ||
-    calendar.toISOString().slice(0, 10) !== `${y}-${m}-${d}` ||
+    calendar.toISOString().slice(0, 10) !== `${year}-${month}-${day}` ||
     !Number.isFinite(instant.getTime())
   )
     throw new BadRequestException('Invalid scheduledAt');
@@ -119,6 +121,7 @@ function parsePlanningItem(raw: unknown, ids: Set<string>): PlannedItemInput {
   };
 }
 
+/** Validate a planning document and its items. */
 export function parsePlanningInput(input: unknown): PlanningInput {
   const data = object(input);
   if (
