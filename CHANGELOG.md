@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified campaign edit and date rules.
+
 - Documented campaign persistence defaults.
 
 - Clarified brand pagination and role mapping.

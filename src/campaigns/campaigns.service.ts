@@ -13,6 +13,19 @@ import {
   type CampaignInput,
 } from './campaign-input.js';
 
+/** Reject changes to archived campaigns and validate the resulting date range. */
+function validateCampaignUpdate(
+  current: { status: string; startDate: string | null; endDate: string | null },
+  input: CampaignInput,
+): void {
+  if (current.status === 'ARCHIVED')
+    throw new ConflictException('Archived campaigns cannot be modified');
+  validateDateRange(
+    input.startDate === undefined ? current.startDate : input.startDate,
+    input.endDate === undefined ? current.endDate : input.endDate,
+  );
+}
+
 @Injectable()
 export class CampaignsService {
   constructor(
@@ -140,12 +153,7 @@ export class CampaignsService {
     return this.withCampaign(subject, id, async (tx, brandId) => {
       const current = await this.repository.findForUpdate(tx, id, brandId);
       if (!current) throw new NotFoundException('Campaign not found');
-      if (current.status === 'ARCHIVED')
-        throw new ConflictException('Archived campaigns cannot be modified');
-      validateDateRange(
-        input.startDate === undefined ? current.startDate : input.startDate,
-        input.endDate === undefined ? current.endDate : input.endDate,
-      );
+      validateCampaignUpdate(current, input);
       const updated = await this.repository.update(tx, id, brandId, input);
       if (!updated) throw new NotFoundException('Campaign not found');
       return this.map(updated);
