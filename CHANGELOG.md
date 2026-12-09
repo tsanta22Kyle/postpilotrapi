@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Isolated validation of short-lived Facebook Page selection credentials.
+
 - Isolated Instagram image URL allowlist validation.
 
 - Clarified generation cancellation status decisions.

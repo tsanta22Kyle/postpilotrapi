@@ -138,6 +138,25 @@ function validateConnectionRequest(input: StartInput): void {
     throw new BadRequestException('Invalid social connection request');
 }
 
+/** Validate the short-lived credentials used to select a Facebook Page. */
+function validatePageSelectionCredentials(pending: {
+  pendingToken: string;
+  permissions: string[];
+}): void {
+  if (
+    !pending ||
+    typeof pending.pendingToken !== 'string' ||
+    !pending.pendingToken ||
+    pending.pendingToken.length > 16384 ||
+    !Array.isArray(pending.permissions) ||
+    pending.permissions.length > 100 ||
+    pending.permissions.some(
+      (value) => typeof value !== 'string' || !value || value.length > 256,
+    )
+  )
+    throw new ServiceUnavailableException('Invalid provider credentials');
+}
+
 @Injectable()
 export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
   private readonly key: Buffer;
@@ -273,19 +292,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
           ),
           callbackUrl: this.callbackUrl,
         });
-        if (
-          !pending ||
-          typeof pending.pendingToken !== 'string' ||
-          !pending.pendingToken ||
-          pending.pendingToken.length > 16384 ||
-          !Array.isArray(pending.permissions) ||
-          pending.permissions.length > 100 ||
-          pending.permissions.some(
-            (value) =>
-              typeof value !== 'string' || !value || value.length > 256,
-          )
-        )
-          throw new ServiceUnavailableException('Invalid provider credentials');
+        validatePageSelectionCredentials(pending);
         const selectionId = newState();
         const selectionHash = digestState(selectionId);
         const expiresAt = new Date(Date.now() + 5 * 60_000);
