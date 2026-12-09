@@ -322,17 +322,11 @@ export class FacebookAdapter implements SocialProvider {
       permissions: currentPermissions,
     };
   }
-  async publish(
-    input: FacebookPublication,
-  ): Promise<{ providerPostId: string; permalink: string }> {
-    if (
-      !/^\d+$/.test(input.pageId) ||
-      !input.accessToken ||
-      typeof input.text !== 'string' ||
-      input.text.length > 63206 ||
-      (!input.text.trim() && !input.image)
-    )
-      throw new FacebookFailure('INVALID_INPUT', false);
+  /** Prepare the correct Graph API request for text or photo publication. */
+  private buildPublicationRequest(input: FacebookPublication): {
+    body: URLSearchParams | FormData;
+    endpoint: string;
+  } {
     let body: URLSearchParams | FormData;
     let endpoint: string;
     if (input.image) {
@@ -363,6 +357,21 @@ export class FacebookAdapter implements SocialProvider {
       body = new URLSearchParams({ message: input.text });
       endpoint = this.graph(`${input.pageId}/feed`);
     }
+    return { body, endpoint };
+  }
+
+  async publish(
+    input: FacebookPublication,
+  ): Promise<{ providerPostId: string; permalink: string }> {
+    if (
+      !/^\d+$/.test(input.pageId) ||
+      !input.accessToken ||
+      typeof input.text !== 'string' ||
+      input.text.length > 63206 ||
+      (!input.text.trim() && !input.image)
+    )
+      throw new FacebookFailure('INVALID_INPUT', false);
+    const { body, endpoint } = this.buildPublicationRequest(input);
     const result = await this.request(
       endpoint,
       {
