@@ -77,6 +77,7 @@ export class PostgresJobStore implements DurableJobStore, QueueExecutionStore {
       .all();
     return rows.map((row) => this.map(row));
   }
+  // Preserve promise rejections for synchronous validation or storage errors. skipcq: JS-0116
   async claim(
     id: string,
     queue: QueueName,
