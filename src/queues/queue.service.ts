@@ -17,6 +17,28 @@ import {
 } from './queue.types.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Check both durable job and referenced record identifiers. */
+function hasValidIntentIds(intent: QueueIntent): boolean {
+  return (
+    typeof intent.id === 'string' &&
+    UUID.test(intent.id) &&
+    typeof intent.recordId === 'string' &&
+    UUID.test(intent.recordId)
+  );
+}
+
+/** Check the operation name and the time at which the job may run. */
+function hasValidIntentOperation(intent: QueueIntent): boolean {
+  return (
+    QUEUE_NAMES.includes(intent.queue) &&
+    typeof intent.operation === 'string' &&
+    /^[a-z][a-z0-9-]{0,63}$/.test(intent.operation) &&
+    intent.runAt instanceof Date &&
+    Number.isFinite(intent.runAt.getTime())
+  );
+}
+
 @Injectable()
 export class QueueService {
   private readonly queues: Record<QueueName, Queue<QueuePayload>>;
@@ -31,6 +53,7 @@ export class QueueService {
     this.queues = { ai, design, assets, publishing };
   }
 
+  /** Validate an intent before reserving or enqueuing it. */
   private validate(intent: QueueIntent): void {
     if (
       !intent ||
@@ -39,15 +62,8 @@ export class QueueService {
         (key) =>
           !['id', 'queue', 'operation', 'recordId', 'runAt'].includes(key),
       ) ||
-      typeof intent.id !== 'string' ||
-      !UUID.test(intent.id) ||
-      typeof intent.recordId !== 'string' ||
-      !UUID.test(intent.recordId) ||
-      !QUEUE_NAMES.includes(intent.queue) ||
-      typeof intent.operation !== 'string' ||
-      !/^[a-z][a-z0-9-]{0,63}$/.test(intent.operation) ||
-      !(intent.runAt instanceof Date) ||
-      !Number.isFinite(intent.runAt.getTime())
+      !hasValidIntentIds(intent) ||
+      !hasValidIntentOperation(intent)
     )
       throw new BadRequestException('Invalid queue intent');
   }

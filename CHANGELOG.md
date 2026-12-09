@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified queue intent validation for identifiers, operation and schedule.
+
 - Clarified brand input rules and separated website URL validation.
 
 - Separated publication destination and scheduled time validation.
