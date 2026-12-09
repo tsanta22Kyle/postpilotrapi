@@ -91,6 +91,16 @@ function accessHeader(token: string): Record<string, string> {
   return { Authorization: `Bearer ${token}` };
 }
 
+/** Accept only positive token lifetimes within the provider limit. */
+function validTokenLifetime(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value > 0 &&
+    value <= 315_576_000
+  );
+}
+
 /** Verify the access token, lifetime and scopes returned by Pinterest. */
 function assertTokenResponse(
   result: Record<string, unknown>,
@@ -102,10 +112,7 @@ function assertTokenResponse(
   if (
     typeof result.access_token !== 'string' ||
     !result.access_token ||
-    typeof result.expires_in !== 'number' ||
-    !Number.isSafeInteger(result.expires_in) ||
-    result.expires_in <= 0 ||
-    result.expires_in > 315_576_000 ||
+    !validTokenLifetime(result.expires_in) ||
     typeof result.scope !== 'string' ||
     (result.refresh_token !== undefined &&
       typeof result.refresh_token !== 'string')
