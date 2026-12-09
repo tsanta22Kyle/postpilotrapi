@@ -225,10 +225,8 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
       return redirect.toString();
     }
     try {
-      await this.brands.withAccess(
-        state.subject,
-        state.brandId,
-        async () => undefined,
+      await this.brands.withAccess(state.subject, state.brandId, () =>
+        Promise.resolve(),
       );
       const adapter = this.providers.get(state.platform as SocialPlatform);
       if (state.platform === 'FACEBOOK') {
