@@ -7,6 +7,12 @@ export interface AssetUploadInput {
   type: SupportedAssetType;
   sizeBytes: number;
 }
+
+const filenameExtensions: Record<AssetUploadInput['mimeType'], RegExp> = {
+  'image/png': /\.png$/i,
+  'image/jpeg': /\.jpe?g$/i,
+  'image/webp': /\.webp$/i,
+};
 /** Check that an upload name is a single, printable file name. */
 function isValidFilename(filename: unknown): filename is string {
   return (
@@ -52,11 +58,7 @@ export function parseAssetUpload(input: unknown): AssetUploadInput {
   )
     throw new BadRequestException('Invalid or unsupported asset upload');
   const allowed =
-    data.mimeType === 'image/png'
-      ? /\.png$/i
-      : data.mimeType === 'image/jpeg'
-        ? /\.jpe?g$/i
-        : /\.webp$/i;
+    filenameExtensions[data.mimeType as AssetUploadInput['mimeType']];
   if (!allowed.test(data.filename))
     throw new BadRequestException('Filename and MIME type must match');
   return data as unknown as AssetUploadInput;

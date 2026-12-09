@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Mapped supported asset MIME types to filename extensions.
+
 - Documented identity webhook signature verification.
 
 - Separated TikTok HTTP error classification and response decoding.
