@@ -103,6 +103,18 @@ function validateTextRequest(
     throw new ProviderFailure('REJECTED');
   }
 }
+/** Validate image settings before loading references or calling OpenAI. */
+function validateImageRequest(input: ImageRequest): void {
+  if (
+    !Array.isArray(input.referenceAssetIds) ||
+    input.referenceAssetIds.length > 16 ||
+    input.referenceAssetIds.some((id) => !boundedString(id, 255)) ||
+    !['1024x1024', '1536x1024', '1024x1536'].includes(input.size) ||
+    !['low', 'medium', 'high'].includes(input.quality) ||
+    !['png', 'webp', 'jpeg'].includes(input.format)
+  )
+    throw new ProviderFailure('REJECTED');
+}
 /** Single-attempt calls: the caller owns durable state, budgets and ambiguous outcomes. */
 export class OpenAiProvider implements TextProvider, ImageProvider {
   constructor(
@@ -188,15 +200,7 @@ export class OpenAiProvider implements TextProvider, ImageProvider {
     if (!this.assets || !this.config.imageModel)
       throw new ProviderFailure('REJECTED');
     const assets = this.assets;
-    if (
-      !Array.isArray(input.referenceAssetIds) ||
-      input.referenceAssetIds.length > 16 ||
-      input.referenceAssetIds.some((id) => !boundedString(id, 255)) ||
-      !['1024x1024', '1536x1024', '1024x1536'].includes(input.size) ||
-      !['low', 'medium', 'high'].includes(input.quality) ||
-      !['png', 'webp', 'jpeg'].includes(input.format)
-    )
-      throw new ProviderFailure('REJECTED');
+    validateImageRequest(input);
     const files = await Promise.all(
       input.referenceAssetIds.map(async (assetId, index) => {
         const data = await assets.load({ jobId: input.jobId, assetId });

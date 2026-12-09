@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Isolated image generation request validation from asset loading and provider calls.
+
 - Separated AI text request validation from provider invocation.
 
 - Clarified asset upload validation with named filename and image property checks.
