@@ -51,6 +51,13 @@ type FacebookPageDetails = {
   tasks?: unknown;
 };
 
+/** Check whether Meta granted a task that can publish Page content. */
+function hasContentManagementTask(tasks: unknown[]): boolean {
+  return tasks.some(
+    (task) => typeof task === 'string' && CONTENT_TASKS.includes(task),
+  );
+}
+
 /** Interpret a numeric retry delay when Meta provides one. */
 function retryDelay(response: Response): number | undefined {
   const seconds = Number(response.headers.get('retry-after'));
@@ -97,9 +104,7 @@ function assertSelectedPage(
     typeof page.access_token !== 'string' ||
     !page.access_token ||
     !Array.isArray(page.tasks) ||
-    !page.tasks.some(
-      (task) => typeof task === 'string' && CONTENT_TASKS.includes(task),
-    )
+    !hasContentManagementTask(page.tasks)
   )
     throw new FacebookFailure('UNAUTHORIZED', false);
 }
@@ -278,12 +283,7 @@ export class FacebookAdapter implements SocialProvider {
       !Array.isArray(page.tasks)
     )
       throw new FacebookFailure('REJECTED', false);
-    if (
-      page.tasks.some(
-        (task) => typeof task === 'string' && CONTENT_TASKS.includes(task),
-      ) &&
-      !seen.has(page.id)
-    ) {
+    if (hasContentManagementTask(page.tasks) && !seen.has(page.id)) {
       return { id: page.id, name: page.name };
     }
     return undefined;
