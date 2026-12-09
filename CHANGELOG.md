@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated TikTok HTTP error classification and response decoding.
+
 - Separated planning transition and approved post edit rules.
 
 - Separated Instagram Page validation and publishing eligibility.

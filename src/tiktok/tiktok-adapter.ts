@@ -216,6 +216,39 @@ export class TikTokAdapter implements SocialProvider {
     return data.data as Record<string, unknown>;
   }
 
+  /** Classify HTTP errors without retrying effects whose outcome is uncertain. */
+  private assertSuccessfulResponse(response: Response, effect: boolean): void {
+    if (response.ok) return;
+    if (response.status === 429) throw new TikTokFailure('RATE_LIMITED', true);
+    if (response.status === 401 || response.status === 403)
+      throw new TikTokFailure('UNAUTHORIZED', false);
+    if (response.status >= 500)
+      throw new TikTokFailure(
+        effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !effect,
+      );
+    throw new TikTokFailure('REJECTED', false);
+  }
+
+  /** Decode an object response while preserving uncertain effect outcomes. */
+  private async parseJsonResponse(
+    response: Response,
+    effect: boolean,
+  ): Promise<Record<string, unknown>> {
+    try {
+      const parsed: unknown = await response.json();
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+        throw new Error();
+      return parsed as Record<string, unknown>;
+    } catch {
+      throw new TikTokFailure(
+        effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !effect,
+      );
+    }
+  }
+
+  /** Send one request and validate its HTTP response and API envelope. */
   private async request(
     path: string,
     init: RequestInit,
@@ -235,30 +268,8 @@ export class TikTokAdapter implements SocialProvider {
         !effect,
       );
     }
-    if (!response.ok) {
-      if (response.status === 429)
-        throw new TikTokFailure('RATE_LIMITED', true);
-      if (response.status === 401 || response.status === 403)
-        throw new TikTokFailure('UNAUTHORIZED', false);
-      if (response.status >= 500)
-        throw new TikTokFailure(
-          effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
-          !effect,
-        );
-      throw new TikTokFailure('REJECTED', false);
-    }
-    let data: Record<string, unknown>;
-    try {
-      const parsed: unknown = await response.json();
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
-        throw new Error();
-      data = parsed as Record<string, unknown>;
-    } catch {
-      throw new TikTokFailure(
-        effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
-        !effect,
-      );
-    }
+    this.assertSuccessfulResponse(response, effect);
+    const data = await this.parseJsonResponse(response, effect);
     return this.parseResponseData(data, effect, envelope);
   }
   private async token(params: URLSearchParams) {
