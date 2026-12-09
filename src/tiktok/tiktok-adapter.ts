@@ -187,6 +187,23 @@ export class TikTokAdapter implements SocialProvider {
     }).toString();
     return url.toString();
   }
+  /** Reject malformed or unsuccessful TikTok error envelopes. */
+  private assertResponseError(
+    data: Record<string, unknown>,
+    effect: boolean,
+  ): void {
+    const error = data.error as Record<string, unknown> | undefined;
+    if (!error || typeof error !== 'object' || typeof error.code !== 'string')
+      throw new TikTokFailure(
+        effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !effect,
+      );
+    if (error.code === 'ok') return;
+    if (error.code === 'rate_limit_exceeded')
+      throw new TikTokFailure('RATE_LIMITED', true);
+    throw new TikTokFailure('REJECTED', false);
+  }
+
   /** Validate TikTok response envelopes and preserve uncertain outcomes. */
   private parseResponseData(
     data: Record<string, unknown>,
@@ -197,17 +214,7 @@ export class TikTokAdapter implements SocialProvider {
       if ('error' in data) throw new TikTokFailure('REJECTED', false);
       return data;
     }
-    const err = data.error as Record<string, unknown> | undefined;
-    if (!err || typeof err !== 'object' || typeof err.code !== 'string')
-      throw new TikTokFailure(
-        effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
-        !effect,
-      );
-    if (err.code !== 'ok') {
-      if (err.code === 'rate_limit_exceeded')
-        throw new TikTokFailure('RATE_LIMITED', true);
-      throw new TikTokFailure('REJECTED', false);
-    }
+    this.assertResponseError(data, effect);
     if (!data.data || typeof data.data !== 'object' || Array.isArray(data.data))
       throw new TikTokFailure(
         effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',

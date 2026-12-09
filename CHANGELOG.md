@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated TikTok response error and data checks.
+
 - Reused bounded provider identity and token checks.
 
 - Reused Pinterest account and board field checks.
