@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified provider timeout validation and error status handling.
+
 - Separated X provider profile validation.
 
 - Clarified TikTok creator, media and profile validation.

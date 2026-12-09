@@ -30,19 +30,27 @@ function validateCommon(input: {
     !input ||
     !boundedString(input.jobId, 255) ||
     !boundedString(input.prompt, 32000) ||
-    !Number.isInteger(input.timeoutMs) ||
-    input.timeoutMs < 1 ||
-    input.timeoutMs > 600000
+    !validTimeout(input.timeoutMs)
   )
     throw new ProviderFailure('REJECTED');
 }
+
+/** Limit the time spent waiting for a provider response. */
+function validTimeout(timeoutMs: number): boolean {
+  return Number.isInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= 600000;
+}
+
+/** Read an HTTP status without exposing the provider's error details. */
+function providerStatus(error: unknown): unknown {
+  return error && typeof error === 'object' && 'status' in error
+    ? (error as { status: unknown }).status
+    : undefined;
+}
+
 /** Map provider errors without exposing their contents to API callers. */
 function fail(error: unknown): never {
   if (error instanceof ProviderFailure) throw error;
-  const status =
-    error && typeof error === 'object' && 'status' in error
-      ? (error as { status: unknown }).status
-      : undefined;
+  const status = providerStatus(error);
   if (status === 429) throw new ProviderFailure('RATE_LIMITED');
   if (typeof status === 'number' && status >= 400 && status < 500)
     throw new ProviderFailure('REJECTED');
