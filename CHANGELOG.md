@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented queues responsibilities and behavior.
+
 - Documented publications responsibilities and behavior.
 
 - Documented posts responsibilities and behavior.

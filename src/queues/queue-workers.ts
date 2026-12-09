@@ -32,6 +32,7 @@ export const createQueueWorker: QueueWorkerFactory = (
 ) => new Worker<QueuePayload>(queue, process, { connection });
 
 /** Dedicated Nest lifecycle provider; producers and workers must not share retry options. */
+/** Own the lifecycle of configured background queue workers. */
 @Injectable()
 export class QueueWorkersLifecycle
   implements OnApplicationBootstrap, OnApplicationShutdown
@@ -44,6 +45,7 @@ export class QueueWorkersLifecycle
     @Inject(QUEUE_WORKER_FACTORY) private readonly factory: QueueWorkerFactory,
   ) {}
 
+  /** Start configured queue workers and attach error reporting. */
   async onApplicationBootstrap(): Promise<void> {
     const base = redisConnection(this.config.getOrThrow<string>('REDIS_URL'));
     const connection = {
@@ -69,6 +71,7 @@ export class QueueWorkersLifecycle
       throw error;
     }
   }
+  /** Close the workers started by this lifecycle. */
   async onApplicationShutdown(): Promise<void> {
     const workers = this.workers.splice(0);
     const results = await Promise.allSettled(

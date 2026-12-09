@@ -35,6 +35,7 @@ function getValidatedJobId(job: Job<QueuePayload>): string {
   return job.id;
 }
 
+/** Execute durable jobs while enforcing leases, cancellation and retries. */
 @Injectable()
 export class QueueExecution {
   constructor(
@@ -128,6 +129,7 @@ export class QueueExecution {
     return this.finishFailure(jobId, token, fence, terminal);
   }
 
+  /** Claim, heartbeat and execute one durable job under a fenced lease. */
   async execute(queue: QueueName, job: Job<QueuePayload>): Promise<void> {
     const jobId = getValidatedJobId(job);
     const token = randomUUID();

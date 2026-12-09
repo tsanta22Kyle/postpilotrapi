@@ -39,6 +39,7 @@ function hasValidIntentOperation(intent: QueueIntent): boolean {
   );
 }
 
+/** Coordinate durable job intents with queue scheduling and cancellation. */
 @Injectable()
 export class QueueService {
   private readonly queues: Record<QueueName, Queue<QueuePayload>>;
@@ -68,6 +69,7 @@ export class QueueService {
       throw new BadRequestException('Invalid queue intent');
   }
 
+  /** Enqueue pending durable work without replacing active jobs. */
   private async enqueue(job: DurableJob): Promise<void> {
     if (job.status !== 'PENDING') return;
     this.validate({
@@ -94,6 +96,7 @@ export class QueueService {
     );
   }
 
+  /** Reserve a durable job before enqueueing its execution. */
   async schedule(intent: QueueIntent): Promise<DurableJob> {
     this.validate(intent);
     const job = await this.store.reserve(intent);

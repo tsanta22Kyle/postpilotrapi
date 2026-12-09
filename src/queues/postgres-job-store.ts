@@ -34,9 +34,11 @@ function cancellationStatus(status: string): string {
   return status;
 }
 
+/** Implement durable jobs and fenced lease transitions in PostgreSQL. */
 @Injectable()
 export class PostgresJobStore implements DurableJobStore, QueueExecutionStore {
   constructor(private readonly database: DatabaseService) {}
+  /** Map a durable job record to the queue-facing representation. */
   private map(row: {
     id: string;
     queue: string;
@@ -54,6 +56,7 @@ export class PostgresJobStore implements DurableJobStore, QueueExecutionStore {
       status: row.status as DurableJobStatus,
     };
   }
+  /** Reserve an idempotent durable job and reject conflicting reuse of its ID. */
   reserve(intent: QueueIntent): Promise<DurableJob> {
     return this.database.db.transaction(async (tx) => {
       await tx.execute(
@@ -70,6 +73,7 @@ export class PostgresJobStore implements DurableJobStore, QueueExecutionStore {
       return this.map(row);
     });
   }
+  /** Recover expired leases and list pending jobs in cursor order. */
   async listRecoverable(
     limit: number,
     afterId?: string,
@@ -90,6 +94,7 @@ export class PostgresJobStore implements DurableJobStore, QueueExecutionStore {
       .all();
     return rows.map((row) => this.map(row));
   }
+  /** Claim an eligible job using a lease token and fencing counter. */
   // Preserve promise rejections for synchronous validation or storage errors. skipcq: JS-0116
   async claim(
     id: string,
@@ -124,6 +129,7 @@ export class PostgresJobStore implements DurableJobStore, QueueExecutionStore {
       return { kind: 'busy' };
     });
   }
+  /** Renew a valid lease or report cancellation or lease loss. */
   async checkpoint(
     id: string,
     token: string,
@@ -147,6 +153,7 @@ export class PostgresJobStore implements DurableJobStore, QueueExecutionStore {
     );
     return cancelled.affectedRows ? 'CANCELLED' : 'LOST';
   }
+  /** Complete a job only while the caller holds its valid fenced lease. */
   async complete(id: string, token: string, fence: bigint): Promise<boolean> {
     const result = await this.database.db.execute(
       this.database.db.raw
@@ -156,6 +163,7 @@ export class PostgresJobStore implements DurableJobStore, QueueExecutionStore {
     );
     return Boolean(result.affectedRows);
   }
+  /** Record a retryable or terminal failure under the active fenced lease. */
   async fail(
     id: string,
     token: string,
@@ -171,6 +179,7 @@ export class PostgresJobStore implements DurableJobStore, QueueExecutionStore {
     );
     return Boolean(result.affectedRows);
   }
+  /** Complete a cancellation only for the active fenced lease. */
   async cancelClaim(
     id: string,
     token: string,
@@ -184,6 +193,7 @@ export class PostgresJobStore implements DurableJobStore, QueueExecutionStore {
     );
     return Boolean(result.affectedRows);
   }
+  /** Request cancellation while preserving terminal job states. */
   requestCancellation(id: string): Promise<DurableJob | null> {
     return this.database.db.transaction(async (tx) => {
       const row = await tx.orm.public.DurableJob.where({ id })
