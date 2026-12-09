@@ -34,13 +34,16 @@ class SerialStore implements QuotaStore {
     await previous;
     const tx: QuotaTransaction = {
       now: () => this.now,
+      // Match the asynchronous dependency contract. skipcq: JS-0116
       account: async () => ({
         plan: 'FREE',
         timezone: 'Indian/Antananarivo',
         platforms: ['FACEBOOK'],
       }),
+      // Match the asynchronous dependency contract. skipcq: JS-0116
       records: async () =>
         [...this.records.values()].map((r) => structuredClone(r)),
+      // Match the asynchronous dependency contract. skipcq: JS-0116
       save: async (record) => {
         this.records.set(record.postId, structuredClone(record));
       },
