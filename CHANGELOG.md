@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented facebook responsibilities and behavior.
+
 - Documented designs responsibilities and behavior.
 
 - Documented core responsibilities and behavior.

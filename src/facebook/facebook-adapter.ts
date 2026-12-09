@@ -11,6 +11,7 @@ export type FacebookFailureCode =
   | 'UNAVAILABLE'
   | 'UNKNOWN_OUTCOME'
   | 'PAGE_SELECTION_REQUIRED';
+/** Classify Facebook failures without exposing provider response details. */
 export class FacebookFailure extends Error {
   constructor(
     readonly code: FacebookFailureCode,
@@ -144,6 +145,7 @@ export class FacebookAdapter implements SocialProvider {
   private graph(path: string): string {
     return `https://graph.facebook.com/${this.config.apiVersion}/${path}`;
   }
+  /** Build the authorization URL for Facebook Page permissions. */
   // Preserve asynchronous rejection for provider input errors. skipcq: JS-0116
   async authorizationUrl(input: {
     state: string;
@@ -164,6 +166,7 @@ export class FacebookAdapter implements SocialProvider {
     }).toString();
     return url.toString();
   }
+  /** Send a Graph API request and classify failures, including uncertain publication outcomes. */
   private async request(
     url: string,
     options: RequestInit,
@@ -219,6 +222,7 @@ export class FacebookAdapter implements SocialProvider {
       );
     throw new FacebookFailure('REJECTED', false);
   }
+  /** Require explicit Page selection before establishing a Facebook identity. */
   // Preserve asynchronous rejection for provider input errors. skipcq: JS-0116
   async exchange(_input: {
     code: string;
@@ -227,6 +231,7 @@ export class FacebookAdapter implements SocialProvider {
   }): Promise<ProviderIdentity> {
     throw new FacebookFailure('PAGE_SELECTION_REQUIRED', false);
   }
+  /** Exchange authorization data and retain the credentials needed to select a Page. */
   async beginPageSelection(input: {
     code: string;
     codeVerifier: string;
@@ -249,6 +254,7 @@ export class FacebookAdapter implements SocialProvider {
     const granted = await this.grantedPermissions(result.access_token);
     return { pendingToken: result.access_token, permissions: granted };
   }
+  /** Confirm the permissions currently granted to the user token. */
   private async grantedPermissions(token: string): Promise<string[]> {
     const perms = await this.request(this.graph('me/permissions'), {
       headers: { Authorization: `Bearer ${token}` },
@@ -289,6 +295,7 @@ export class FacebookAdapter implements SocialProvider {
     return undefined;
   }
 
+  /** List manageable Pages while validating pagination and avoiding duplicates. */
   async listPages(
     pendingToken: string,
   ): Promise<Array<{ id: string; name: string }>> {
@@ -324,6 +331,7 @@ export class FacebookAdapter implements SocialProvider {
     }
     throw new FacebookFailure('REJECTED', false);
   }
+  /** Verify the selected Page and obtain its publishing identity. */
   async selectPage(
     pendingToken: string,
     pageId: string,
@@ -411,6 +419,7 @@ export class FacebookAdapter implements SocialProvider {
     };
   }
 
+  /** Publish text or a photo and return the provider identifier and link. */
   async publish(
     input: FacebookPublication,
   ): Promise<{ providerPostId: string; permalink: string }> {
