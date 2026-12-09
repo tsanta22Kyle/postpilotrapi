@@ -164,13 +164,8 @@ async function renderImage(
   return image;
 }
 
-function previewGeometry(
-  layer: DesignLayer,
-  design: DesignInput,
-  width: number,
-  height: number,
-  scale: number,
-) {
+/** Check the supported layer type, properties and numeric geometry. */
+function validatePreviewLayer(layer: DesignLayer): Record<string, unknown> {
   if (!['IMAGE', 'ILLUSTRATION', 'TEXT', 'SHAPE'].includes(layer.type))
     throw new Error('Unsupported visible design layer');
   if (['TEXT', 'SHAPE'].includes(layer.type) && layer.assetId != null)
@@ -189,6 +184,17 @@ function previewGeometry(
       !Number.isSafeInteger(properties[key])
     )
       throw new Error('Invalid layer geometry');
+  return properties;
+}
+
+function previewGeometry(
+  layer: DesignLayer,
+  design: DesignInput,
+  width: number,
+  height: number,
+  scale: number,
+) {
+  const properties = validatePreviewLayer(layer);
   const x = properties.x as number,
     y = properties.y as number,
     sourceWidth = properties.width as number,
