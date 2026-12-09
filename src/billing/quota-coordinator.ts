@@ -164,10 +164,11 @@ export class QuotaCoordinator {
         throw new Error('Invalid outcome transition');
       destination.state = outcome;
       if (outcome === 'SUCCESS' && record.state !== 'CONSUMED') {
+        if (!succeededAt) throw new Error('Success time required');
         if (record.state !== 'RESERVED')
           throw new Error('Quota reservation released');
         const account = await tx.account(),
-          frozen = freezeFirstSuccess(postId, succeededAt!, account.timezone);
+          frozen = freezeFirstSuccess(postId, succeededAt, account.timezone);
         record.state = 'CONSUMED';
         record.period = frozen.period;
         record.timezone = frozen.timeZone;
