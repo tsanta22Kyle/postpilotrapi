@@ -67,7 +67,7 @@ export class GenerationsService {
       throw error;
     }
   }
-  async get(subject: string, id: string) {
+  get(subject: string, id: string) {
     return this.withGeneration(subject, id, async (tx, row) => {
       if (row.status !== 'CANCELLATION_REQUESTED') return this.map(row);
       const job = await this.repository.lockJob(tx, row.jobId, id);
@@ -87,7 +87,7 @@ export class GenerationsService {
       return this.map(current);
     });
   }
-  async cancel(subject: string, id: string) {
+  cancel(subject: string, id: string) {
     return this.withGeneration(subject, id, async (tx, row) => {
       const job = await this.repository.lockJob(tx, row.jobId, id);
       const current = await this.repository.lockGeneration(tx, id);
