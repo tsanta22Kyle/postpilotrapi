@@ -37,16 +37,23 @@ type StartInput = {
 };
 type CallbackInput = { state: unknown; code?: unknown; error?: unknown };
 const statePattern = /^[A-Za-z0-9_-]{43}$/;
+
+/** Accept non-empty provider values only within their storage limits. */
+function isBoundedProviderText(
+  value: unknown,
+  maxLength: number,
+): value is string {
+  return (
+    typeof value === 'string' && value.length > 0 && value.length <= maxLength
+  );
+}
+
 /** Check token values and expiry before storing a provider identity. */
 function hasValidProviderTokens(value: ProviderIdentity): boolean {
   return (
-    typeof value.accessToken === 'string' &&
-    value.accessToken.length > 0 &&
-    value.accessToken.length <= 16384 &&
+    isBoundedProviderText(value.accessToken, 16384) &&
     (value.refreshToken == null ||
-      (typeof value.refreshToken === 'string' &&
-        value.refreshToken.length > 0 &&
-        value.refreshToken.length <= 16384)) &&
+      isBoundedProviderText(value.refreshToken, 16384)) &&
     (value.expiresAt == null ||
       (value.expiresAt instanceof Date &&
         Number.isFinite(value.expiresAt.getTime())))
@@ -74,12 +81,8 @@ function hasValidProviderMetadata(value: ProviderIdentity): boolean {
 function providerIdentity(value: ProviderIdentity): ProviderIdentity {
   if (
     !value ||
-    typeof value.providerAccountId !== 'string' ||
-    !value.providerAccountId ||
-    value.providerAccountId.length > 256 ||
-    typeof value.displayName !== 'string' ||
-    !value.displayName ||
-    value.displayName.length > 200 ||
+    !isBoundedProviderText(value.providerAccountId, 256) ||
+    !isBoundedProviderText(value.displayName, 200) ||
     !hasValidProviderTokens(value) ||
     !hasValidProviderMetadata(value)
   )
