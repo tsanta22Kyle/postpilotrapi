@@ -66,22 +66,30 @@ function validateCampaignKeys(
     throw new BadRequestException('Invalid brandId');
 }
 
-/** Check the campaign name, objective and optional brief. */
+/** Validate one campaign text field, accounting for create and update rules. */
+function validateCampaignTextField(
+  key: 'name' | 'objective' | 'brief',
+  field: unknown,
+  create: boolean,
+): void {
+  if (field === undefined && (!create || key === 'brief')) return;
+  if (typeof field !== 'string')
+    throw new BadRequestException(`Invalid ${key}`);
+  if (field.length > (key === 'name' ? 160 : 10000))
+    throw new BadRequestException(`Invalid ${key}`);
+  if (key === 'name' && field.trim().length < 2)
+    throw new BadRequestException(`Invalid ${key}`);
+  if (key === 'objective' && !field.trim())
+    throw new BadRequestException(`Invalid ${key}`);
+}
+
+/** Check the campaign name, objective and optional brief in API order. */
 function validateCampaignText(
   value: Record<string, unknown>,
   create: boolean,
 ): void {
-  for (const key of ['name', 'objective', 'brief'] as const) {
-    const field = value[key];
-    if (field === undefined && (!create || key === 'brief')) continue;
-    if (
-      typeof field !== 'string' ||
-      field.length > (key === 'name' ? 160 : 10000) ||
-      (key === 'name' && field.trim().length < 2) ||
-      (key === 'objective' && !field.trim())
-    )
-      throw new BadRequestException(`Invalid ${key}`);
-  }
+  for (const key of ['name', 'objective', 'brief'] as const)
+    validateCampaignTextField(key, value[key], create);
 }
 
 /** Check that platforms are supported, non-empty and unique. */
@@ -111,6 +119,17 @@ function validateCampaignLists(
   }
 }
 
+/** Reject invalid calendar dates such as February 30. */
+function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    return false;
+  const timestamp = Date.parse(`${value}T00:00:00Z`);
+  return (
+    Number.isFinite(timestamp) &&
+    new Date(timestamp).toISOString().slice(0, 10) === value
+  );
+}
+
 /** Check calendar dates and allow clearing dates on update. */
 function validateCampaignDates(
   value: Record<string, unknown>,
@@ -119,13 +138,7 @@ function validateCampaignDates(
   for (const key of ['startDate', 'endDate'] as const) {
     const field = value[key];
     if (field === undefined || (field === null && !create)) continue;
-    if (
-      typeof field !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(field) ||
-      !Number.isFinite(Date.parse(`${field}T00:00:00Z`)) ||
-      new Date(`${field}T00:00:00Z`).toISOString().slice(0, 10) !== field
-    )
-      throw new BadRequestException(`Invalid ${key}`);
+    if (!isCalendarDate(field)) throw new BadRequestException(`Invalid ${key}`);
   }
 }
 

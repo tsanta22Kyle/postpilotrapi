@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified campaign text and calendar validation.
+
 - Separated brand pagination limit validation.
 
 - Separated exact-key object version collection.
