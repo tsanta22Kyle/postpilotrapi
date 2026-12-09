@@ -108,6 +108,20 @@ export class PostsService {
       throw error;
     }
   }
+
+  /** Check every referenced asset under the existing brand transaction. */
+  private async assertReferencesAvailable(
+    tx: Transaction,
+    brandId: string,
+    assetIds: string[],
+  ): Promise<void> {
+    // Stable lock order prevents conflicting requests from acquiring assets in opposite orders.
+    for (const assetId of [...assetIds].sort()) {
+      const asset = await this.repository.findReadyAsset(tx, assetId, brandId);
+      if (!asset) throw new BadRequestException('Reference asset unavailable');
+    }
+  }
+
   // Keep pre-transaction input errors as promise rejections. skipcq: JS-0116
   async create(subject: string, input: CreatePostInput) {
     return this.brands.withAccess(subject, input.brandId, async (tx) => {
@@ -120,15 +134,11 @@ export class PostsService {
         if (!campaign || campaign.status === 'ARCHIVED')
           throw new BadRequestException('Campaign unavailable');
       }
-      for (const id of [...input.referenceAssetIds].sort()) {
-        const asset = await this.repository.findReadyAsset(
-          tx,
-          id,
-          input.brandId,
-        );
-        if (!asset)
-          throw new BadRequestException('Reference asset unavailable');
-      }
+      await this.assertReferencesAvailable(
+        tx,
+        input.brandId,
+        input.referenceAssetIds,
+      );
       const post = await this.repository.create(tx, input);
       for (const [sortOrder, assetId] of input.referenceAssetIds.entries())
         await this.repository.addReference(tx, post.id, assetId, sortOrder);
