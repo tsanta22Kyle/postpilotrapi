@@ -13,6 +13,27 @@ import type {
   QueueExecutionStore,
 } from './queue-execution.types.js';
 
+/** Ensure an existing idempotency key refers to the same job request. */
+function assertMatchingIntent(
+  row: { queue: string; operation: string; recordId: string; runAt: Date },
+  intent: QueueIntent,
+): void {
+  if (
+    row.queue !== intent.queue ||
+    row.operation !== intent.operation ||
+    row.recordId !== intent.recordId ||
+    row.runAt.getTime() !== intent.runAt.getTime()
+  )
+    throw new ConflictException('Job ID already belongs to a different job');
+}
+
+/** Select the cancellation state without changing terminal jobs. */
+function cancellationStatus(status: string): string {
+  if (status === 'PENDING') return 'CANCELLED';
+  if (status === 'RUNNING') return 'CANCEL_REQUESTED';
+  return status;
+}
+
 @Injectable()
 export class PostgresJobStore implements DurableJobStore, QueueExecutionStore {
   constructor(private readonly database: DatabaseService) {}
@@ -45,15 +66,7 @@ export class PostgresJobStore implements DurableJobStore, QueueExecutionStore {
         .forNoKeyUpdate()
         .first();
       if (!row) throw new Error('Job reservation failed');
-      if (
-        row.queue !== intent.queue ||
-        row.operation !== intent.operation ||
-        row.recordId !== intent.recordId ||
-        row.runAt.getTime() !== intent.runAt.getTime()
-      )
-        throw new ConflictException(
-          'Job ID already belongs to a different job',
-        );
+      assertMatchingIntent(row, intent);
       return this.map(row);
     });
   }
@@ -177,12 +190,7 @@ export class PostgresJobStore implements DurableJobStore, QueueExecutionStore {
         .forNoKeyUpdate()
         .first();
       if (!row) return null;
-      const status =
-        row.status === 'PENDING'
-          ? 'CANCELLED'
-          : row.status === 'RUNNING'
-            ? 'CANCEL_REQUESTED'
-            : row.status;
+      const status = cancellationStatus(row.status);
       if (status === row.status) return this.map(row);
       const updated = await tx.orm.public.DurableJob.where({ id }).update({
         status,

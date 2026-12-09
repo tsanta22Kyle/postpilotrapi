@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified durable job idempotency and cancellation decisions.
+
 - Separated B2 endpoint and configuration checks.
 
 - Separated image format and dimension checks.
