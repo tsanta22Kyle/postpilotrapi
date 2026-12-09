@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified destination and consent validation.
+
 - Separated post reference asset validation.
 
 - Clarified post input and filter validation.

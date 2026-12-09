@@ -76,6 +76,12 @@ function validateTikTokDisclosure(option: Record<string, unknown>): void {
 
 /** Validate required creator choices and consent for TikTok. */
 function validateTikTokOption(option: Record<string, unknown>): void {
+  validateTikTokConsentAndCover(option);
+  validateTikTokDisclosure(option);
+}
+
+/** Require consent and a non-negative cover index before publication. */
+function validateTikTokConsentAndCover(option: Record<string, unknown>): void {
   if (
     !allowed(option, tiktokKeys) ||
     !nonempty(option.confirmedCreatorUsername) ||
@@ -90,7 +96,6 @@ function validateTikTokOption(option: Record<string, unknown>): void {
     (option.coverIndex as number) < 0
   )
     fail();
-  validateTikTokDisclosure(option);
 }
 
 /** Check that each destination choice refers to one selected account. */
@@ -177,8 +182,8 @@ export function validateSchedule(input: unknown): ScheduleInput {
     destinationOptions: options as DestinationOptions[],
   };
 }
-/** Enforce option cardinality and platform matching after loading authoritative accounts. */
-export function validateDestinationPlatforms(
+/** Verify that the loaded accounts match the caller's requested destinations. */
+function validateLoadedAccounts(
   input: ScheduleInput,
   accounts: Array<{ id: string; platform: string }>,
 ): void {
@@ -188,9 +193,13 @@ export function validateDestinationPlatforms(
     accounts.some((account) => !input.socialAccountIds.includes(account.id))
   )
     throw new BadRequestException('Invalid publication destinations');
-  const options = new Map(
-    input.destinationOptions.map((entry) => [entry.socialAccountId, entry]),
-  );
+}
+
+/** Ensure that each platform receives exactly the options it supports. */
+function validateAccountOptions(
+  accounts: Array<{ id: string; platform: string }>,
+  options: Map<string, DestinationOptions>,
+): void {
   for (const account of accounts) {
     const option = options.get(account.id);
     if (account.platform === 'PINTEREST' || account.platform === 'TIKTOK') {
@@ -203,4 +212,16 @@ export function validateDestinationPlatforms(
         'Unexpected publication destination choices',
       );
   }
+}
+
+/** Enforce option cardinality and platform matching after loading authoritative accounts. */
+export function validateDestinationPlatforms(
+  input: ScheduleInput,
+  accounts: Array<{ id: string; platform: string }>,
+): void {
+  validateLoadedAccounts(input, accounts);
+  const options = new Map(
+    input.destinationOptions.map((entry) => [entry.socialAccountId, entry]),
+  );
+  validateAccountOptions(accounts, options);
 }
