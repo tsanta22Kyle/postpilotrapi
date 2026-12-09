@@ -323,6 +323,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
     }
     return redirect.toString();
   }
+  // Preserve promise rejections for synchronous validation or storage errors. skipcq: JS-0116
   private async persistIdentity(
     subject: string,
     brandId: string,
