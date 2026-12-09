@@ -289,6 +289,18 @@ function parseFilterStatus(value: unknown): string | undefined {
   return value;
 }
 
+/** Parse the optional date range and require its start to precede its end. */
+function parseFilterDates(input: Record<string, unknown>): {
+  from?: Date;
+  to?: Date;
+} {
+  const from = input.from === undefined ? undefined : dateTime(input.from);
+  const to = input.to === undefined ? undefined : dateTime(input.to);
+  if (from && to && from >= to)
+    throw new BadRequestException('Invalid date range');
+  return { from, to };
+}
+
 /** Validate listing filters and cursor pagination. */
 export function parsePostFilters(input: Record<string, unknown>): PostFilters {
   if (
@@ -312,10 +324,7 @@ export function parsePostFilters(input: Record<string, unknown>): PostFilters {
       ? undefined
       : requireUuid(input.campaignId, 'campaignId');
   const status = parseFilterStatus(input.status);
-  const from = input.from === undefined ? undefined : dateTime(input.from),
-    to = input.to === undefined ? undefined : dateTime(input.to);
-  if (from && to && from >= to)
-    throw new BadRequestException('Invalid date range');
+  const { from, to } = parseFilterDates(input);
   return {
     brandId,
     campaignId,
