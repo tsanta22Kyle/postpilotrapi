@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented asynchronous brand service contracts for DeepSource analysis.
+
 - Isolated validation of OAuth provider tokens and expiry before persistence.
 
 - Separated queue job envelope validation from lease and handler execution.

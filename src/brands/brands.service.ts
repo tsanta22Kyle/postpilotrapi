@@ -31,6 +31,7 @@ export class BrandsService {
     if (!brand) throw new NotFoundException('Brand not found');
     return { brand, membership };
   }
+  // Preserve rejected-promise behavior for synchronous failures. skipcq: JS-0116
   async withAccess<T>(
     subject: string,
     id: string,
@@ -69,6 +70,7 @@ export class BrandsService {
       ...(role ? { role } : {}),
     };
   }
+  // Preserve rejected-promise behavior for synchronous failures. skipcq: JS-0116
   async create(subject: string, input: BrandInput) {
     if (input.name === undefined)
       throw new BadRequestException('Invalid brand name');
@@ -80,6 +82,7 @@ export class BrandsService {
       return this.map(brand, 'OWNER');
     });
   }
+  // Preserve rejected-promise behavior for synchronous failures. skipcq: JS-0116
   async list(subject: string, cursor: string | undefined, limit: number) {
     return this.repository.transaction(async (tx) => {
       const user = await this.actor(tx, subject);
@@ -104,12 +107,14 @@ export class BrandsService {
       };
     });
   }
+  // Preserve rejected-promise behavior for synchronous failures. skipcq: JS-0116
   async get(subject: string, id: string) {
     return this.repository.transaction(async (tx) => {
       const { brand, membership } = await this.accessible(tx, subject, id);
       return this.map(brand, membership?.role);
     });
   }
+  // Preserve rejected-promise behavior for synchronous failures. skipcq: JS-0116
   async update(subject: string, id: string, input: BrandInput) {
     return this.repository.transaction(async (tx) => {
       const { membership } = await this.accessible(tx, subject, id);
@@ -118,6 +123,7 @@ export class BrandsService {
       return this.map(brand, membership?.role);
     });
   }
+  // Preserve rejected-promise behavior for synchronous failures. skipcq: JS-0116
   async archive(subject: string, id: string) {
     return this.repository.transaction(async (tx) => {
       await this.accessible(tx, subject, id);
