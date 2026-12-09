@@ -184,6 +184,69 @@ export class LinkedInAdapter implements SocialProvider {
           : [],
     };
   }
+  /** Validate and upload an image before creating the public post. */
+  private async uploadImage(
+    image: NonNullable<LinkedInPublication['image']>,
+    author: string,
+    accessToken: string,
+  ): Promise<string> {
+    if (
+      !['image/jpeg', 'image/png', 'image/gif'].includes(image.mimeType) ||
+      !Number.isSafeInteger(image.width) ||
+      !Number.isSafeInteger(image.height) ||
+      image.width < 1 ||
+      image.height < 1 ||
+      image.width * image.height >= 36152320 ||
+      !image.bytes.length ||
+      image.bytes.length > 20 * 1024 * 1024
+    )
+      throw new LinkedInFailure('INVALID_INPUT', false);
+    const response = await this.request(
+      'https://api.linkedin.com/rest/images?action=initializeUpload',
+      {
+        method: 'POST',
+        headers: this.headers(accessToken),
+        body: JSON.stringify({ initializeUploadRequest: { owner: author } }),
+      },
+    );
+    let payload: { value?: { uploadUrl?: unknown; image?: unknown } };
+    try {
+      payload = await response.json();
+    } catch {
+      throw new LinkedInFailure('REJECTED', false);
+    }
+    if (
+      typeof payload.value?.uploadUrl !== 'string' ||
+      typeof payload.value.image !== 'string' ||
+      !/^urn:li:image:[A-Za-z0-9_-]+$/.test(payload.value.image)
+    )
+      throw new LinkedInFailure('REJECTED', false);
+    let uploadUrl: URL;
+    try {
+      uploadUrl = new URL(payload.value.uploadUrl);
+    } catch {
+      throw new LinkedInFailure('REJECTED', false);
+    }
+    if (
+      uploadUrl.protocol !== 'https:' ||
+      uploadUrl.hostname !== 'www.linkedin.com' ||
+      uploadUrl.port ||
+      !uploadUrl.pathname.startsWith('/dms-uploads/') ||
+      uploadUrl.username ||
+      uploadUrl.password
+    )
+      throw new LinkedInFailure('REJECTED', false);
+    await this.request(uploadUrl.toString(), {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': image.mimeType,
+      },
+      body: new Blob([new Uint8Array(image.bytes)]),
+    });
+    return payload.value.image;
+  }
+
   async publish(
     input: LinkedInPublication,
   ): Promise<{ providerPostId: string; permalink: string }> {
@@ -197,64 +260,8 @@ export class LinkedInAdapter implements SocialProvider {
       throw new LinkedInFailure('INVALID_INPUT', false);
     const author = `urn:li:person:${input.accountId}`;
     let imageId: string | undefined;
-    if (input.image) {
-      const image = input.image;
-      if (
-        !['image/jpeg', 'image/png', 'image/gif'].includes(image.mimeType) ||
-        !Number.isSafeInteger(image.width) ||
-        !Number.isSafeInteger(image.height) ||
-        image.width < 1 ||
-        image.height < 1 ||
-        image.width * image.height >= 36152320 ||
-        !image.bytes.length ||
-        image.bytes.length > 20 * 1024 * 1024
-      )
-        throw new LinkedInFailure('INVALID_INPUT', false);
-      const response = await this.request(
-        'https://api.linkedin.com/rest/images?action=initializeUpload',
-        {
-          method: 'POST',
-          headers: this.headers(input.accessToken),
-          body: JSON.stringify({ initializeUploadRequest: { owner: author } }),
-        },
-      );
-      let payload: { value?: { uploadUrl?: unknown; image?: unknown } };
-      try {
-        payload = await response.json();
-      } catch {
-        throw new LinkedInFailure('REJECTED', false);
-      }
-      if (
-        typeof payload.value?.uploadUrl !== 'string' ||
-        typeof payload.value.image !== 'string' ||
-        !/^urn:li:image:[A-Za-z0-9_-]+$/.test(payload.value.image)
-      )
-        throw new LinkedInFailure('REJECTED', false);
-      let uploadUrl: URL;
-      try {
-        uploadUrl = new URL(payload.value.uploadUrl);
-      } catch {
-        throw new LinkedInFailure('REJECTED', false);
-      }
-      if (
-        uploadUrl.protocol !== 'https:' ||
-        uploadUrl.hostname !== 'www.linkedin.com' ||
-        uploadUrl.port ||
-        !uploadUrl.pathname.startsWith('/dms-uploads/') ||
-        uploadUrl.username ||
-        uploadUrl.password
-      )
-        throw new LinkedInFailure('REJECTED', false);
-      await this.request(uploadUrl.toString(), {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${input.accessToken}`,
-          'Content-Type': image.mimeType,
-        },
-        body: new Blob([new Uint8Array(image.bytes)]),
-      });
-      imageId = payload.value.image;
-    }
+    if (input.image)
+      imageId = await this.uploadImage(input.image, author, input.accessToken);
     const post = {
       author,
       commentary: input.text,

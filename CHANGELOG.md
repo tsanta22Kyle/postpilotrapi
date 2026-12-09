@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated LinkedIn image validation and upload from post creation.
+
 - Separated Redis address and numeric connection validation.
 
 - Isolated TikTok consent and commercial disclosure checks.
