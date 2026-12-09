@@ -63,17 +63,17 @@ function supportedImage(data: Buffer): boolean {
 }
 
 async function renderShape(
-  p: Record<string, unknown>,
+  properties: Record<string, unknown>,
   layerWidth: number,
   layerHeight: number,
 ): Promise<Buffer> {
-  if (p.shape !== 'RECTANGLE') throw new Error('Unsupported shape');
+  if (properties.shape !== 'RECTANGLE') throw new Error('Unsupported shape');
   const image = await sharp({
     create: {
       width: layerWidth,
       height: layerHeight,
       channels: 4,
-      background: color(p.fill),
+      background: color(properties.fill),
     },
   })
     .png()
@@ -81,14 +81,18 @@ async function renderShape(
   return image;
 }
 async function renderText(
-  p: Record<string, unknown>,
+  properties: Record<string, unknown>,
   layerWidth: number,
   layerHeight: number,
   scale: number,
 ): Promise<Buffer> {
-  if (typeof p.text !== 'string' || !p.text.trim() || p.text.length > 4000)
+  if (
+    typeof properties.text !== 'string' ||
+    !properties.text.trim() ||
+    properties.text.length > 4000
+  )
     throw new Error('Invalid preview text');
-  const fontSize = p.fontSize === undefined ? 32 : p.fontSize;
+  const fontSize = properties.fontSize === undefined ? 32 : properties.fontSize;
   if (
     typeof fontSize !== 'number' ||
     !Number.isInteger(fontSize) ||
@@ -96,8 +100,9 @@ async function renderText(
     fontSize > 512
   )
     throw new Error('Invalid font size');
-  const fill = p.fill === undefined ? '#000000' : color(p.fill);
-  const markup = `<span foreground="${fill}">${escapeMarkup(p.text)}</span>`;
+  const fill =
+    properties.fill === undefined ? '#000000' : color(properties.fill);
+  const markup = `<span foreground="${fill}">${escapeMarkup(properties.text)}</span>`;
   const image = await sharp({
     text: {
       text: markup,
@@ -113,13 +118,17 @@ async function renderText(
 }
 async function renderImage(
   layer: DesignLayer,
-  p: Record<string, unknown>,
+  properties: Record<string, unknown>,
   layerWidth: number,
   layerHeight: number,
   options: PreviewRenderOptions,
 ): Promise<Buffer> {
   if (!layer.assetId) throw new Error('Image asset is required');
-  if (p.fit !== undefined && p.fit !== 'contain' && p.fit !== 'cover')
+  if (
+    properties.fit !== undefined &&
+    properties.fit !== 'contain' &&
+    properties.fit !== 'cover'
+  )
     throw new Error('Unsupported image fit');
   const source = await options.readAsset(layer.assetId, options.signal);
   aborted(options.signal);
@@ -147,7 +156,7 @@ async function renderImage(
     .resize({
       width: layerWidth,
       height: layerHeight,
-      fit: (p.fit as 'contain' | 'cover' | undefined) ?? 'contain',
+      fit: (properties.fit as 'contain' | 'cover' | undefined) ?? 'contain',
       background: { r: 0, g: 0, b: 0, alpha: 0 },
     })
     .png()
@@ -166,41 +175,44 @@ function previewGeometry(
     throw new Error('Unsupported visible design layer');
   if (['TEXT', 'SHAPE'].includes(layer.type) && layer.assetId != null)
     throw new Error('Unsupported layer asset');
-  const p = layer.properties;
+  const properties = layer.properties;
   const allowed =
     layer.type === 'TEXT'
       ? ['x', 'y', 'width', 'height', 'text', 'fontSize', 'fill']
       : layer.type === 'SHAPE'
         ? ['x', 'y', 'width', 'height', 'shape', 'fill']
         : ['x', 'y', 'width', 'height', 'fit'];
-  keys(p, allowed);
-  for (const k of ['x', 'y', 'width', 'height'] as const)
-    if (typeof p[k] !== 'number' || !Number.isSafeInteger(p[k]))
+  keys(properties, allowed);
+  for (const key of ['x', 'y', 'width', 'height'] as const)
+    if (
+      typeof properties[key] !== 'number' ||
+      !Number.isSafeInteger(properties[key])
+    )
       throw new Error('Invalid layer geometry');
-  const x = p.x as number,
-    y = p.y as number,
-    w = p.width as number,
-    h = p.height as number;
+  const x = properties.x as number,
+    y = properties.y as number,
+    sourceWidth = properties.width as number,
+    sourceHeight = properties.height as number;
   if (
     x < 0 ||
     y < 0 ||
-    w < 1 ||
-    h < 1 ||
-    x + w > design.width ||
-    y + h > design.height
+    sourceWidth < 1 ||
+    sourceHeight < 1 ||
+    x + sourceWidth > design.width ||
+    y + sourceHeight > design.height
   )
     throw new Error('Invalid layer geometry');
   const left = Math.min(width - 1, Math.floor(x * scale)),
     top = Math.min(height - 1, Math.floor(y * scale));
   const layerWidth = Math.min(
       width - left,
-      Math.max(1, Math.round((x + w) * scale) - left),
+      Math.max(1, Math.round((x + sourceWidth) * scale) - left),
     ),
     layerHeight = Math.min(
       height - top,
-      Math.max(1, Math.round((y + h) * scale) - top),
+      Math.max(1, Math.round((y + sourceHeight) * scale) - top),
     );
-  return { p, left, top, layerWidth, layerHeight };
+  return { properties, left, top, layerWidth, layerHeight };
 }
 
 /** Renders a documented subset and rejects every unsupported visible feature. */
@@ -233,7 +245,7 @@ export async function renderPreview(
   let totalPixels = 0;
   for (const layer of layers) {
     aborted(options.signal);
-    const { p, left, top, layerWidth, layerHeight } = previewGeometry(
+    const { properties, left, top, layerWidth, layerHeight } = previewGeometry(
       layer,
       design,
       width,
@@ -245,10 +257,16 @@ export async function renderPreview(
       throw new Error('Preview layers exceed resource limits');
     const image =
       layer.type === 'SHAPE'
-        ? await renderShape(p, layerWidth, layerHeight)
+        ? await renderShape(properties, layerWidth, layerHeight)
         : layer.type === 'TEXT'
-          ? await renderText(p, layerWidth, layerHeight, scale)
-          : await renderImage(layer, p, layerWidth, layerHeight, options);
+          ? await renderText(properties, layerWidth, layerHeight, scale)
+          : await renderImage(
+              layer,
+              properties,
+              layerWidth,
+              layerHeight,
+              options,
+            );
     aborted(options.signal);
     overlays.push({ input: image, left, top });
   }

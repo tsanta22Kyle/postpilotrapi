@@ -62,6 +62,7 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified layer property and geometry names in the design preview renderer.
 - Clarified identity webhook and TikTok URL validation variable names.
 - Clarified intentionally pending and immediately resolved promises in AI and HTTP test fixtures.
 - Declared ECMAScript module parsing for the identity relay's JavaScript files.
