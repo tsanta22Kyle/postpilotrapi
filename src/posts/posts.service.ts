@@ -36,6 +36,36 @@ const transitions: Record<string, string[]> = {
   APPROVED: ['DRAFT', 'IN_REVIEW', 'APPROVED', 'ARCHIVED'],
 };
 
+/** Require a complete post before it leaves the planning stage. */
+function validatePlanningTransition(
+  current: Pick<PostRecord, 'status' | 'postType' | 'format'>,
+  input: UpdatePostInput,
+): void {
+  if (
+    current.status === 'PLANNED' &&
+    input.status !== undefined &&
+    (!(input.postType ?? current.postType) || !(input.format ?? current.format))
+  )
+    throw new ConflictException(
+      'Post type and format are required before leaving planning',
+    );
+}
+
+/** Require approved posts to return to draft or review before editing. */
+function validateApprovedEdit(
+  current: Pick<PostRecord, 'status'>,
+  input: UpdatePostInput,
+): void {
+  if (
+    current.status === 'APPROVED' &&
+    Object.keys(input).some((key) => key !== 'status') &&
+    !['DRAFT', 'IN_REVIEW'].includes(input.status ?? '')
+  )
+    throw new ConflictException(
+      'Return the post to draft or review before editing',
+    );
+}
+
 /** Enforce status transition and editing rules before updating a locked post. */
 function validatePostUpdate(
   current: Pick<PostRecord, 'status' | 'postType' | 'format'>,
@@ -47,22 +77,8 @@ function validatePostUpdate(
     (input.status !== undefined && !allowed.includes(input.status))
   )
     throw new ConflictException('Invalid post status transition');
-  if (
-    current.status === 'PLANNED' &&
-    input.status !== undefined &&
-    (!(input.postType ?? current.postType) || !(input.format ?? current.format))
-  )
-    throw new ConflictException(
-      'Post type and format are required before leaving planning',
-    );
-  if (
-    current.status === 'APPROVED' &&
-    Object.keys(input).some((key) => key !== 'status') &&
-    !['DRAFT', 'IN_REVIEW'].includes(input.status ?? '')
-  )
-    throw new ConflictException(
-      'Return the post to draft or review before editing',
-    );
+  validatePlanningTransition(current, input);
+  validateApprovedEdit(current, input);
 }
 
 @Injectable()

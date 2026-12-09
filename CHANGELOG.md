@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated planning transition and approved post edit rules.
+
 - Separated Instagram Page validation and publishing eligibility.
 
 - Separated AI image reference loading and result decoding.
