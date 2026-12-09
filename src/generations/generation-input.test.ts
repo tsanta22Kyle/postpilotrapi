@@ -31,4 +31,21 @@ describe('generation input', () => {
     ])
       expect(() => parseGenerationRequest(body)).toThrow();
   });
+  it('preserves explicit approved-layer settings and rejects invalid target layers', () => {
+    expect(
+      parseGenerationRequest({
+        scope: 'DESIGN',
+        preserveApprovedLayers: false,
+        targetLayerId: 'layer-1',
+        candidateCount: 4,
+      }),
+    ).toMatchObject({
+      preserveApprovedLayers: false,
+      targetLayerId: 'layer-1',
+      candidateCount: 4,
+    });
+    expect(() =>
+      parseGenerationRequest({ scope: 'DESIGN', targetLayerId: '' }),
+    ).toThrow('Invalid generation request');
+  });
 });

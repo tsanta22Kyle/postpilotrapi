@@ -20,10 +20,7 @@ export interface GenerationRequest {
   candidateCount: number;
   referenceAssetIds: string[];
 }
-export function parseGenerationRequest(value: unknown): GenerationRequest {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new BadRequestException('Invalid generation request');
-  const input = value as Record<string, unknown>;
+function validateGenerationFields(input: Record<string, unknown>): void {
   if (
     Object.keys(input).some(
       (k) =>
@@ -37,28 +34,52 @@ export function parseGenerationRequest(value: unknown): GenerationRequest {
         ].includes(k),
     ) ||
     typeof input.scope !== 'string' ||
-    !GENERATION_SCOPES.includes(input.scope as GenerationScope) ||
+    !GENERATION_SCOPES.includes(input.scope as GenerationScope)
+  )
+    throw new BadRequestException('Invalid generation request');
+}
+function validateGenerationText(input: Record<string, unknown>): void {
+  if (
     (input.instructions !== undefined &&
       (typeof input.instructions !== 'string' ||
         input.instructions.length > 4000)) ||
     (input.targetLayerId !== undefined &&
       (typeof input.targetLayerId !== 'string' ||
         !input.targetLayerId ||
-        input.targetLayerId.length > 255)) ||
+        input.targetLayerId.length > 255))
+  )
+    throw new BadRequestException('Invalid generation request');
+}
+function validateGenerationOptions(input: Record<string, unknown>): void {
+  if (
     (input.preserveApprovedLayers !== undefined &&
       typeof input.preserveApprovedLayers !== 'boolean') ||
     (input.candidateCount !== undefined &&
       (!Number.isInteger(input.candidateCount) ||
         (input.candidateCount as number) < 1 ||
-        (input.candidateCount as number) > 4)) ||
-    (input.referenceAssetIds !== undefined &&
-      (!Array.isArray(input.referenceAssetIds) ||
-        input.referenceAssetIds.length > 35 ||
-        input.referenceAssetIds.some(
-          (id) => typeof id !== 'string' || !isUuid(id),
-        )))
+        (input.candidateCount as number) > 4))
   )
     throw new BadRequestException('Invalid generation request');
+}
+function validateGenerationReferences(input: Record<string, unknown>): void {
+  if (
+    input.referenceAssetIds !== undefined &&
+    (!Array.isArray(input.referenceAssetIds) ||
+      input.referenceAssetIds.length > 35 ||
+      input.referenceAssetIds.some(
+        (id) => typeof id !== 'string' || !isUuid(id),
+      ))
+  )
+    throw new BadRequestException('Invalid generation request');
+}
+export function parseGenerationRequest(value: unknown): GenerationRequest {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new BadRequestException('Invalid generation request');
+  const input = value as Record<string, unknown>;
+  validateGenerationFields(input);
+  validateGenerationText(input);
+  validateGenerationOptions(input);
+  validateGenerationReferences(input);
   return {
     scope: input.scope as GenerationScope,
     ...(input.instructions !== undefined
