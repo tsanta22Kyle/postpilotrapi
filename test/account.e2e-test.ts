@@ -15,6 +15,7 @@ describe('identity webhook HTTP', () => {
     let active = true;
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(AuthService)
+      // Match the asynchronous dependency contract. skipcq: JS-0116
       .useValue({ verify: async () => 'd3c46860-d740-48a8-bdaf-738fb712d497' })
       .overrideProvider(DatabaseService)
       .useValue({
@@ -23,6 +24,7 @@ describe('identity webhook HTTP', () => {
             public: {
               BusinessUser: {
                 where: () => ({
+                  // Match the asynchronous dependency contract. skipcq: JS-0116
                   first: async () => (active ? { role: 'USER' } : null),
                 }),
               },
