@@ -41,6 +41,18 @@ type MediaUploadResponse = {
   data?: { id?: unknown; processing_info?: { state?: unknown } };
 };
 
+/** Reject unfinished or unsuccessful media while retaining its identifier. */
+function assertMediaReady(
+  processing: { state?: unknown } | undefined,
+  mediaId: string,
+): void {
+  const state = processing?.state;
+  if (!processing || state === 'succeeded') return;
+  if (state === 'pending' || state === 'in_progress')
+    throw new XFailure('MEDIA_PROCESSING', false, undefined, mediaId);
+  throw new XFailure('REJECTED', false);
+}
+
 /** Verify the uploaded media identifier and preserve pending-processing details. */
 function parseUploadedMedia(result: MediaUploadResponse): string {
   if (
@@ -50,12 +62,7 @@ function parseUploadedMedia(result: MediaUploadResponse): string {
   )
     throw new XFailure('REJECTED', false);
   const mediaId = result.data.id;
-  const state = result.data.processing_info?.state;
-  if (result.data.processing_info && state !== 'succeeded') {
-    if (state === 'pending' || state === 'in_progress')
-      throw new XFailure('MEDIA_PROCESSING', false, undefined, mediaId);
-    throw new XFailure('REJECTED', false);
-  }
+  assertMediaReady(result.data.processing_info, mediaId);
   return mediaId;
 }
 
@@ -107,6 +114,16 @@ function parseMemberProfile(result: {
   };
 }
 
+/** Check that a token lifetime is finite and within the accepted bound. */
+function validTokenLifetime(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value > 0 &&
+    value <= 315360000
+  );
+}
+
 /** Validate a token response, treating refresh failures as potentially ambiguous. */
 function assertTokenPayload(
   data: TokenPayload,
@@ -116,10 +133,7 @@ function assertTokenPayload(
     !data ||
     typeof data.access_token !== 'string' ||
     !data.access_token ||
-    typeof data.expires_in !== 'number' ||
-    !Number.isFinite(data.expires_in) ||
-    data.expires_in <= 0 ||
-    data.expires_in > 315360000 ||
+    !validTokenLifetime(data.expires_in) ||
     (data.refresh_token !== undefined &&
       (typeof data.refresh_token !== 'string' || !data.refresh_token))
   )
