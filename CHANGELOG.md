@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified Instagram configuration and container status checks.
+
 - Separated generation cancellation reconciliation.
 
 - Clarified preview image signatures and layer rendering.

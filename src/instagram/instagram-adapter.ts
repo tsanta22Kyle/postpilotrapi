@@ -77,20 +77,32 @@ function selectedInstagramId(
   return account.id;
 }
 
+/** Validate Meta credentials, API version and image host allowlist. */
+function validateInstagramConfig(config: InstagramConfig): void {
+  if (
+    !validId(config.appId) ||
+    !config.appSecret ||
+    !/^v\d{1,2}\.\d{1,2}$/.test(config.apiVersion) ||
+    !config.imageHosts.length ||
+    config.imageHosts.some((host) => !/^[a-z0-9.-]+$/.test(host))
+  )
+    throw new Error('Invalid Instagram configuration');
+}
+
+/** Reject containers that are not ready or have already been published. */
+function assertContainerReady(status: string): void {
+  if (status === 'IN_PROGRESS') throw new InstagramFailure('NOT_READY', true);
+  if (status === 'PUBLISHED') throw new InstagramFailure('ALREADY_PUBLISHED');
+  if (status !== 'FINISHED') throw new InstagramFailure('REJECTED');
+}
+
 /** Isolated adapter: callers must persist container IDs before attempting publication. */
 export class InstagramAdapter implements SocialProvider {
   constructor(
     private readonly config: InstagramConfig,
     private readonly fetcher: typeof fetch = fetch,
   ) {
-    if (
-      !validId(config.appId) ||
-      !config.appSecret ||
-      !/^v\d{1,2}\.\d{1,2}$/.test(config.apiVersion) ||
-      !config.imageHosts.length ||
-      config.imageHosts.some((host) => !/^[a-z0-9.-]+$/.test(host))
-    )
-      throw new Error('Invalid Instagram configuration');
+    validateInstagramConfig(config);
   }
   private graph(path: string): string {
     return `https://graph.facebook.com/${this.config.apiVersion}/${path}`;
@@ -348,9 +360,7 @@ export class InstagramAdapter implements SocialProvider {
   }
   async publishContainer(input: Container): Promise<string> {
     const status = await this.getContainerStatus(input);
-    if (status === 'IN_PROGRESS') throw new InstagramFailure('NOT_READY', true);
-    if (status === 'PUBLISHED') throw new InstagramFailure('ALREADY_PUBLISHED');
-    if (status !== 'FINISHED') throw new InstagramFailure('REJECTED');
+    assertContainerReady(status);
     const result = await this.request(
       `${input.accountId}/media_publish`,
       input.accessToken,
