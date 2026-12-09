@@ -9,6 +9,38 @@ import { PublicationsService } from './publications.service.js';
 import { PublicationsRepository } from './publications.repository.js';
 
 const url = process.env.IDENTITY_TEST_DATABASE_URL;
+
+/** Remove only fixtures that were created before a test failed. */
+async function cleanupFixtures(
+  database: DatabaseService,
+  ids: {
+    publicationId?: string;
+    jobId: string;
+    accountId?: string;
+    postId?: string;
+    brandId?: string;
+  },
+): Promise<void> {
+  if (ids.publicationId)
+    await database.db.orm.public.Publication.where({
+      id: ids.publicationId,
+    }).delete();
+  await database.db.orm.public.DurableJob.where({ id: ids.jobId }).deleteAll();
+  if (ids.accountId)
+    await database.db.orm.public.SocialAccount.where({
+      id: ids.accountId,
+    }).delete();
+  if (ids.postId)
+    await database.db.orm.public.Post.where({ id: ids.postId }).delete();
+  if (ids.brandId) {
+    await database.db.orm.public.BrandMembership.where({
+      brandId: ids.brandId,
+    }).deleteAll();
+    await database.db.orm.public.Brand.where({ id: ids.brandId }).delete();
+  }
+  await database.onApplicationShutdown();
+}
+
 describe.skipIf(!url)('publications on PostgreSQL', () => {
   it('isolates brands and cancels an undispatched job atomically', async () => {
     const database = new DatabaseService({ getOrThrow: () => url } as never);
@@ -96,24 +128,13 @@ describe.skipIf(!url)('publications on PostgreSQL', () => {
         publications.cancel(owner, publication.id),
       ).rejects.toThrow();
     } finally {
-      if (publicationId)
-        await database.db.orm.public.Publication.where({
-          id: publicationId,
-        }).delete();
-      await database.db.orm.public.DurableJob.where({ id: jobId }).deleteAll();
-      if (accountId)
-        await database.db.orm.public.SocialAccount.where({
-          id: accountId,
-        }).delete();
-      if (postId)
-        await database.db.orm.public.Post.where({ id: postId }).delete();
-      if (brandId) {
-        await database.db.orm.public.BrandMembership.where({
-          brandId,
-        }).deleteAll();
-        await database.db.orm.public.Brand.where({ id: brandId }).delete();
-      }
-      await database.onApplicationShutdown();
+      await cleanupFixtures(database, {
+        publicationId,
+        jobId,
+        accountId,
+        postId,
+        brandId,
+      });
     }
   });
 });
