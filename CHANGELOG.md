@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified Pinterest board page size parsing.
+
 - Separated Pinterest token lifetime validation.
 
 - Separated preview image loading and overlay rendering.

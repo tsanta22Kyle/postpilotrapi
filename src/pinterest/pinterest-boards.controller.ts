@@ -14,6 +14,17 @@ import type { PinterestAdapter } from './pinterest-adapter.js';
 
 type AuthenticatedRequest = Request & { auth: { subject: string } };
 
+/** Parse the requested page size, or use the API default. */
+function parseBoardPageSize(limit: unknown): number {
+  if (limit === undefined) return 20;
+  if (typeof limit !== 'string' || !/^[0-9]+$/.test(limit))
+    throw new BadRequestException('Invalid limit');
+  const pageSize = Number(limit);
+  if (pageSize < 1 || pageSize > 100)
+    throw new BadRequestException('Invalid limit');
+  return pageSize;
+}
+
 /** Validate board pagination without exposing provider-specific limits. */
 function parseBoardPagination(
   cursor: unknown,
@@ -27,16 +38,8 @@ function parseBoardPagination(
     (typeof cursor !== 'string' || !cursor || cursor.length > 4096)
   )
     throw new BadRequestException('Invalid cursor');
-  if (
-    limit !== undefined &&
-    (typeof limit !== 'string' ||
-      !/^[0-9]+$/.test(limit) ||
-      Number(limit) < 1 ||
-      Number(limit) > 100)
-  )
-    throw new BadRequestException('Invalid limit');
   return {
-    pageSize: limit === undefined ? 20 : Number(limit),
+    pageSize: parseBoardPageSize(limit),
     bookmark: cursor as string | undefined,
   };
 }
