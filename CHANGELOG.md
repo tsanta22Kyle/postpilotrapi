@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Isolated bounded original image reads in the asset processor.
+
 - Separated editable design layer validation from document validation.
 
 - Documented campaign input rules and separated platform list validation.

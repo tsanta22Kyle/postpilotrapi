@@ -10,6 +10,26 @@ import {
 import { MAX_ASSET_BYTES } from './asset-input.js';
 import { B2Storage, type AssetObjectVariant } from './storage/b2-storage.js';
 
+/** Read the original image without exceeding the declared or allowed size. */
+async function readOriginalBytes(
+  body: AsyncIterable<Uint8Array>,
+  expectedSize: number,
+  signal: AbortSignal,
+): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of body) {
+    if (signal.aborted) throw new Error('Asset job aborted');
+    const buffer = Buffer.from(chunk);
+    total += buffer.length;
+    if (total > MAX_ASSET_BYTES || total > expectedSize)
+      throw new Error('Original object too large');
+    chunks.push(buffer);
+  }
+  if (total !== expectedSize) throw new Error('Original object size mismatch');
+  return Buffer.concat(chunks, total);
+}
+
 @Injectable()
 export class AssetsProcessor implements OnModuleInit {
   constructor(
@@ -84,19 +104,11 @@ export class AssetsProcessor implements OnModuleInit {
           ] !== 'function'
         )
           throw new Error('Invalid original object');
-        const chunks: Buffer[] = [];
-        let total = 0;
-        for await (const chunk of source.Body as unknown as AsyncIterable<Uint8Array>) {
-          if (context.signal.aborted) throw new Error('Asset job aborted');
-          const buffer = Buffer.from(chunk);
-          total += buffer.length;
-          if (total > MAX_ASSET_BYTES || total > Number(asset.sizeBytes))
-            throw new Error('Original object too large');
-          chunks.push(buffer);
-        }
-        if (total !== Number(asset.sizeBytes))
-          throw new Error('Original object size mismatch');
-        const bytes = Buffer.concat(chunks, total);
+        const bytes = await readOriginalBytes(
+          source.Body as unknown as AsyncIterable<Uint8Array>,
+          Number(asset.sizeBytes),
+          context.signal,
+        );
         await context.checkpoint();
         const metadata = await sharp(bytes, {
           limitInputPixels: 40_000_000,
