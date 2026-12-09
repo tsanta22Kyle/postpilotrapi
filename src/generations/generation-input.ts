@@ -20,6 +20,7 @@ export interface GenerationRequest {
   candidateCount: number;
   referenceAssetIds: string[];
 }
+/** Restrict fields and require a supported generation scope. */
 function validateGenerationFields(input: Record<string, unknown>): void {
   if (
     Object.keys(input).some(
@@ -38,6 +39,7 @@ function validateGenerationFields(input: Record<string, unknown>): void {
   )
     throw new BadRequestException('Invalid generation request');
 }
+/** Validate optional instructions and the target layer identifier. */
 function validateGenerationText(input: Record<string, unknown>): void {
   if (
     (input.instructions !== undefined &&
@@ -50,6 +52,7 @@ function validateGenerationText(input: Record<string, unknown>): void {
   )
     throw new BadRequestException('Invalid generation request');
 }
+/** Check preservation and candidate count options. */
 function validateGenerationOptions(input: Record<string, unknown>): void {
   if (
     (input.preserveApprovedLayers !== undefined &&
@@ -61,6 +64,7 @@ function validateGenerationOptions(input: Record<string, unknown>): void {
   )
     throw new BadRequestException('Invalid generation request');
 }
+/** Check the bounded list of reference asset identifiers. */
 function validateGenerationReferences(input: Record<string, unknown>): void {
   if (
     input.referenceAssetIds !== undefined &&
@@ -72,6 +76,7 @@ function validateGenerationReferences(input: Record<string, unknown>): void {
   )
     throw new BadRequestException('Invalid generation request');
 }
+/** Validate a generation request and apply defaults for omitted options. */
 export function parseGenerationRequest(value: unknown): GenerationRequest {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new BadRequestException('Invalid generation request');
