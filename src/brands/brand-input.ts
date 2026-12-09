@@ -10,6 +10,7 @@ export interface BrandInput {
 export const isUuid = (value: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
+/** Reject empty updates and fields that the API does not support. */
 function validateBrandKeys(value: Record<string, unknown>): void {
   const keys = Object.keys(value);
   if (
@@ -28,6 +29,7 @@ function validateBrandKeys(value: Record<string, unknown>): void {
     throw new BadRequestException('Invalid brand');
 }
 
+/** Require a meaningful name when creating or renaming a brand. */
 function validateBrandName(
   value: Record<string, unknown>,
   create: boolean,
@@ -42,6 +44,17 @@ function validateBrandName(
     throw new BadRequestException('Invalid brand name');
 }
 
+/** Accept only HTTP(S) brand website addresses. */
+function validateBrandWebsite(website: string): void {
+  try {
+    if (!['http:', 'https:'].includes(new URL(website).protocol))
+      throw new Error();
+  } catch {
+    throw new BadRequestException('Invalid websiteUrl');
+  }
+}
+
+/** Validate optional details, which can be cleared on update. */
 function validateBrandDetails(
   value: Record<string, unknown>,
   create: boolean,
@@ -55,17 +68,11 @@ function validateBrandDetails(
       field.length > (key === 'description' ? 2000 : 2048)
     )
       throw new BadRequestException(`Invalid ${key}`);
-    if (key === 'websiteUrl') {
-      try {
-        if (!['http:', 'https:'].includes(new URL(field).protocol))
-          throw new Error();
-      } catch {
-        throw new BadRequestException('Invalid websiteUrl');
-      }
-    }
+    if (key === 'websiteUrl') validateBrandWebsite(field);
   }
 }
 
+/** Validate an optional default language. */
 function validateBrandLanguage(value: Record<string, unknown>): void {
   if (
     value.defaultLanguage !== undefined &&
@@ -76,6 +83,7 @@ function validateBrandLanguage(value: Record<string, unknown>): void {
     throw new BadRequestException('Invalid defaultLanguage');
 }
 
+/** Validate brand fields and apply the default language during creation. */
 export function parseBrandInput(input: unknown, create: boolean): BrandInput {
   if (!input || typeof input !== 'object' || Array.isArray(input))
     throw new BadRequestException('Invalid brand');
@@ -92,6 +100,7 @@ export function parseBrandInput(input: unknown, create: boolean): BrandInput {
   };
 }
 
+/** Validate cursor pagination and apply the default page size. */
 export function parsePagination(
   cursor: unknown,
   limit: unknown,

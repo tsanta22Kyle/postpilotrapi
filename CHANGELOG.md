@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified brand input rules and separated website URL validation.
+
 - Separated publication destination and scheduled time validation.
 
 - Separated Pinterest publication input validation from provider calls.
