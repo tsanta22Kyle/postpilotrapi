@@ -269,18 +269,11 @@ export class InstagramAdapter implements SocialProvider {
       );
     }
   }
-  async createContainer(
-    input: Credentials & { imageUrl: string; caption: string },
-  ): Promise<string> {
-    if (
-      !validId(input.accountId) ||
-      input.imageUrl.length > 8192 ||
-      input.caption.length > 2200
-    )
-      throw new InstagramFailure('INVALID_INPUT');
+  /** Require a permitted HTTPS host before Instagram fetches an image. */
+  private validateImageUrl(imageUrl: string): void {
     let url: URL;
     try {
-      url = new URL(input.imageUrl);
+      url = new URL(imageUrl);
     } catch {
       throw new InstagramFailure('INVALID_INPUT');
     }
@@ -293,6 +286,18 @@ export class InstagramAdapter implements SocialProvider {
       !this.config.imageHosts.includes(url.hostname)
     )
       throw new InstagramFailure('INVALID_INPUT');
+  }
+
+  async createContainer(
+    input: Credentials & { imageUrl: string; caption: string },
+  ): Promise<string> {
+    if (
+      !validId(input.accountId) ||
+      input.imageUrl.length > 8192 ||
+      input.caption.length > 2200
+    )
+      throw new InstagramFailure('INVALID_INPUT');
+    this.validateImageUrl(input.imageUrl);
     const result = await this.request(
       `${input.accountId}/media`,
       input.accessToken,
