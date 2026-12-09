@@ -48,14 +48,17 @@ function validateStorageConfig(endpoint: URL, config: B2StorageConfig): void {
     throw new Error('Invalid B2 configuration');
 }
 
+/** Check an identifier before including it in a storage object key. */
+function isAssetIdentifier(value: unknown): value is string {
+  return typeof value === 'string' && UUID.test(value);
+}
+
 /** Object references must come from an authorized database record, never a client path. */
 export function assetObjectKey(ref: AssetObjectRef): string {
   if (
     !ref ||
-    typeof ref.brandId !== 'string' ||
-    !UUID.test(ref.brandId) ||
-    typeof ref.assetId !== 'string' ||
-    !UUID.test(ref.assetId) ||
+    !isAssetIdentifier(ref.brandId) ||
+    !isAssetIdentifier(ref.assetId) ||
     !variants.includes(ref.variant)
   )
     throw new Error('Invalid asset object reference');
@@ -77,6 +80,33 @@ function validateVersion(versionId: string): void {
     })
   )
     throw new Error('Invalid object version');
+}
+
+/** Reject original objects, empty data and unsupported derived image types. */
+function validateDerivative(
+  ref: AssetObjectRef,
+  data: Buffer,
+  mimeType: string,
+): void {
+  if (
+    ref.variant === 'original' ||
+    !Buffer.isBuffer(data) ||
+    !data.length ||
+    data.length > 20 * 1024 * 1024 ||
+    mimeType !== 'image/webp'
+  )
+    throw new Error('Invalid derivative');
+}
+
+/** Recognize a missing object without hiding other storage failures. */
+function isObjectNotFound(error: unknown): boolean {
+  return Boolean(
+    error &&
+    typeof error === 'object' &&
+    '$metadata' in error &&
+    (error as { $metadata?: { httpStatusCode?: number } }).$metadata
+      ?.httpStatusCode === 404,
+  );
 }
 
 export class B2Storage {
@@ -173,14 +203,7 @@ export class B2Storage {
     signal?: AbortSignal,
   ): Promise<string> {
     const key = assetObjectKey(ref);
-    if (
-      ref.variant === 'original' ||
-      !Buffer.isBuffer(data) ||
-      !data.length ||
-      data.length > 20 * 1024 * 1024 ||
-      mimeType !== 'image/webp'
-    )
-      throw new Error('Invalid derivative');
+    validateDerivative(ref, data, mimeType);
     const result = await this.client.send(
       new PutObjectCommand({
         Bucket: this.bucket,
@@ -216,14 +239,7 @@ export class B2Storage {
         versionId: result.VersionId,
       };
     } catch (error) {
-      if (
-        error &&
-        typeof error === 'object' &&
-        '$metadata' in error &&
-        (error as { $metadata?: { httpStatusCode?: number } }).$metadata
-          ?.httpStatusCode === 404
-      )
-        return null;
+      if (isObjectNotFound(error)) return null;
       throw error;
     }
   }
