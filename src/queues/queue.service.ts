@@ -114,12 +114,8 @@ export class QueueService {
     return enqueued;
   }
 
-  async cancel(id: string): Promise<DurableJob> {
-    if (!UUID.test(id)) throw new BadRequestException('Invalid job ID');
-    const job = await this.store.requestCancellation(id);
-    if (!job) throw new NotFoundException('Job not found');
-    if (job.status !== 'CANCEL_REQUESTED' && job.status !== 'CANCELLED')
-      return job;
+  /** Remove a queued job only while BullMQ still considers it waiting. */
+  private async removeWaitingJob(job: DurableJob): Promise<void> {
     const queued = await this.queues[job.queue].getJob(job.id);
     if (
       queued &&
@@ -133,6 +129,16 @@ export class QueueService {
         if ((await queued.getState()) !== 'active') throw error;
       }
     }
+  }
+
+  /** Request durable cancellation before removing any waiting queue entry. */
+  async cancel(id: string): Promise<DurableJob> {
+    if (!UUID.test(id)) throw new BadRequestException('Invalid job ID');
+    const job = await this.store.requestCancellation(id);
+    if (!job) throw new NotFoundException('Job not found');
+    if (job.status !== 'CANCEL_REQUESTED' && job.status !== 'CANCELLED')
+      return job;
+    await this.removeWaitingJob(job);
     return job;
   }
 }

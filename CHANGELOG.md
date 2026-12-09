@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated waiting job removal from durable cancellation.
+
 - Separated publication retry eligibility checks.
 
 - Clarified destination and consent validation.
