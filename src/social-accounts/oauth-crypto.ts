@@ -6,6 +6,7 @@ import {
   randomBytes,
 } from 'node:crypto';
 
+/** Decode the canonical base64 key used to encrypt social account tokens. */
 export function parseKey(value: string): Buffer {
   if (typeof value !== 'string' || !/^[A-Za-z0-9+/]{43}=$/.test(value))
     throw new Error(
@@ -18,6 +19,7 @@ export function parseKey(value: string): Buffer {
     );
   return key;
 }
+/** Encrypt a token and bind it to its account-specific associated data. */
 export function encryptSecret(value: string, key: Buffer, aad: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
@@ -25,6 +27,7 @@ export function encryptSecret(value: string, key: Buffer, aad: string): string {
   const body = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
   return `v1.${iv.toString('hex')}.${cipher.getAuthTag().toString('hex')}.${body.toString('hex')}`;
 }
+/** Authenticate and decrypt a versioned token with the same associated data. */
 export function decryptSecret(value: string, key: Buffer, aad: string): string {
   const fields = value.split('.');
   if (
@@ -47,6 +50,7 @@ export function decryptSecret(value: string, key: Buffer, aad: string): string {
     decipher.final(),
   ]).toString('utf8');
 }
+/** Allow only exact, credential-free HTTPS redirect URIs from the allowlist. */
 export function validateRedirect(value: string, allowed: string[]): string {
   try {
     const url = new URL(value);
@@ -63,15 +67,19 @@ export function validateRedirect(value: string, allowed: string[]): string {
     throw new BadRequestException('Invalid redirect URI');
   }
 }
+/** Store a digest of OAuth state instead of the original secret. */
 export function digestState(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
+/** Generate a fresh OAuth state value. */
 export function newState(): string {
   return randomBytes(32).toString('base64url');
 }
+/** Generate a fresh PKCE verifier. */
 export function newVerifier(): string {
   return randomBytes(32).toString('base64url');
 }
+/** Derive the SHA-256 PKCE challenge sent to the provider. */
 export function challenge(verifier: string): string {
   return createHash('sha256').update(verifier).digest('base64url');
 }
