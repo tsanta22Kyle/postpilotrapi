@@ -16,9 +16,11 @@ interface Config {
   textModel: string;
   imageModel?: string;
 }
+/** Check a non-empty string without accepting values above its size limit. */
 function boundedString(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= max;
 }
+/** Validate fields shared by text and image requests. */
 function validateCommon(input: {
   jobId: string;
   prompt: string;
@@ -34,6 +36,7 @@ function validateCommon(input: {
   )
     throw new ProviderFailure('REJECTED');
 }
+/** Map provider errors without exposing their contents to API callers. */
 function fail(error: unknown): never {
   if (error instanceof ProviderFailure) throw error;
   const status =
@@ -45,20 +48,19 @@ function fail(error: unknown): never {
     throw new ProviderFailure('REJECTED');
   throw new ProviderFailure('UNKNOWN_OUTCOME');
 }
+/** Return a provider token count only when it is a non-negative safe integer. */
+function validTokenCount(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+/** Read available token counts without inventing missing usage data. */
 function usage(input: unknown): Usage | undefined {
   if (!input || typeof input !== 'object') return undefined;
   const value = input as Record<string, unknown>;
   const out: Usage = {};
-  if (
-    Number.isSafeInteger(value.input_tokens) &&
-    (value.input_tokens as number) >= 0
-  )
-    out.inputTokens = value.input_tokens as number;
-  if (
-    Number.isSafeInteger(value.output_tokens) &&
-    (value.output_tokens as number) >= 0
-  )
-    out.outputTokens = value.output_tokens as number;
+  if (validTokenCount(value.input_tokens)) out.inputTokens = value.input_tokens;
+  if (validTokenCount(value.output_tokens))
+    out.outputTokens = value.output_tokens;
   return Object.keys(out).length ? out : undefined;
 }
 /** Reject prompts and schemas that exceed the request byte budget. */
