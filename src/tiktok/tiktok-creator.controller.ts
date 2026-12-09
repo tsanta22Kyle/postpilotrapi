@@ -18,6 +18,7 @@ export class TikTokCreatorController {
     private readonly providers: SocialProviderRegistry,
   ) {}
   @Get()
+  // Keep provider lookup errors as promise rejections. skipcq: JS-0116
   async get(
     @Req() req: AuthenticatedRequest,
     @Param('socialAccountId') accountId: string,
