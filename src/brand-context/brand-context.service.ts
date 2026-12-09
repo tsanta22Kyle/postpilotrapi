@@ -3,12 +3,14 @@ import { BrandsService } from '../brands/brands.service.js';
 import { BrandContextRepository } from './brand-context.repository.js';
 import type { ContextInput } from './context-input.js';
 
+/** Manage the business context used to describe an authorized brand. */
 @Injectable()
 export class BrandContextService {
   constructor(
     private readonly brands: BrandsService,
     private readonly contexts: BrandContextRepository,
   ) {}
+  /** Return the saved context or empty defaults for a brand. */
   get(subject: string, brandId: string) {
     return this.brands.withAccess(subject, brandId, async (tx, brand) => {
       const context = await this.contexts.find(tx, brandId);
@@ -43,6 +45,7 @@ export class BrandContextService {
       };
     });
   }
+  /** Replace the context after checking access to the brand. */
   replace(subject: string, brandId: string, input: ContextInput) {
     return this.brands.withAccess(subject, brandId, async (tx) => {
       const context = await this.contexts.replace(tx, brandId, input);
