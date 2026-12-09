@@ -140,7 +140,7 @@ export class PostgresJobStore implements DurableJobStore, QueueExecutionStore {
         .affectedCount()
         .build(),
     );
-    return !!result.affectedRows;
+    return Boolean(result.affectedRows);
   }
   async fail(
     id: string,
@@ -155,7 +155,7 @@ export class PostgresJobStore implements DurableJobStore, QueueExecutionStore {
         .affectedCount()
         .build(),
     );
-    return !!result.affectedRows;
+    return Boolean(result.affectedRows);
   }
   async cancelClaim(
     id: string,
@@ -168,7 +168,7 @@ export class PostgresJobStore implements DurableJobStore, QueueExecutionStore {
         .affectedCount()
         .build(),
     );
-    return !!result.affectedRows;
+    return Boolean(result.affectedRows);
   }
   requestCancellation(id: string): Promise<DurableJob | null> {
     return this.database.db.transaction(async (tx) => {

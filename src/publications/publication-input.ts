@@ -30,7 +30,7 @@ export type ScheduleInput = {
   destinationOptions: DestinationOptions[];
 };
 const object = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === 'object' && !Array.isArray(value);
+  value !== null && typeof value === 'object' && !Array.isArray(value);
 const allowed = (value: Record<string, unknown>, keys: string[]) =>
   Object.keys(value).every((key) => keys.includes(key));
 const nonempty = (value: unknown) =>

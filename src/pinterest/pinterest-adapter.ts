@@ -54,7 +54,7 @@ function validHttps(value: string): boolean {
       !url.username &&
       !url.password &&
       !url.hash &&
-      !!url.hostname
+      Boolean(url.hostname)
     );
   } catch {
     return false;
