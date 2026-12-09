@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated image format and dimension checks.
+
 - Separated asset list filter validation.
 
 - Clarified active cleanup job validation.

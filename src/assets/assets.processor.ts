@@ -34,6 +34,31 @@ async function readOriginalBytes(
   return Buffer.concat(chunks, total);
 }
 
+/** Inspect image metadata and reject a format mismatch or an animated image. */
+async function readImageDimensions(
+  bytes: Buffer,
+  mimeType: string,
+): Promise<{ width: number; height: number }> {
+  const metadata = await sharp(bytes, {
+    limitInputPixels: 40_000_000,
+    failOn: 'error',
+  }).metadata();
+  const expectedFormat =
+    mimeType === 'image/jpeg'
+      ? 'jpeg'
+      : mimeType === 'image/png'
+        ? 'png'
+        : 'webp';
+  if (
+    metadata.format !== expectedFormat ||
+    !metadata.width ||
+    !metadata.height ||
+    (metadata.pages ?? 1) !== 1
+  )
+    throw new Error('Unsupported or invalid image');
+  return { width: metadata.width, height: metadata.height };
+}
+
 @Injectable()
 export class AssetsProcessor implements OnModuleInit {
   constructor(
@@ -172,23 +197,7 @@ export class AssetsProcessor implements OnModuleInit {
           context.signal,
         );
         await context.checkpoint();
-        const metadata = await sharp(bytes, {
-          limitInputPixels: 40_000_000,
-          failOn: 'error',
-        }).metadata();
-        const expectedFormat =
-          asset.mimeType === 'image/jpeg'
-            ? 'jpeg'
-            : asset.mimeType === 'image/png'
-              ? 'png'
-              : 'webp';
-        if (
-          metadata.format !== expectedFormat ||
-          !metadata.width ||
-          !metadata.height ||
-          (metadata.pages ?? 1) !== 1
-        )
-          throw new Error('Unsupported or invalid image');
+        const metadata = await readImageDimensions(bytes, asset.mimeType);
         const outputs = await this.createVariants(bytes, ref, context);
         await context.checkpoint();
         await this.assertLease(tx, context, 'process');
