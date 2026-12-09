@@ -34,6 +34,22 @@ async function readOriginalBytes(
   return Buffer.concat(chunks, total);
 }
 
+/** Verify storage metadata and streaming support before reading an upload. */
+function validateOriginalObject(
+  source: { ContentLength?: number; ContentType?: string; Body?: unknown },
+  expectedSize: number,
+  expectedMimeType: string,
+): void {
+  if (
+    source.ContentLength !== expectedSize ||
+    source.ContentType !== expectedMimeType ||
+    !source.Body ||
+    typeof (source.Body as AsyncIterable<Uint8Array>)[Symbol.asyncIterator] !==
+      'function'
+  )
+    throw new Error('Invalid original object');
+}
+
 /** Inspect image metadata and reject a format mismatch or an animated image. */
 async function readImageDimensions(
   bytes: Buffer,
@@ -214,15 +230,7 @@ export class AssetsProcessor implements OnModuleInit {
           asset.originalVersionId,
           context.signal,
         );
-        if (
-          source.ContentLength !== Number(asset.sizeBytes) ||
-          source.ContentType !== asset.mimeType ||
-          !source.Body ||
-          typeof (source.Body as unknown as AsyncIterable<Uint8Array>)[
-            Symbol.asyncIterator
-          ] !== 'function'
-        )
-          throw new Error('Invalid original object');
+        validateOriginalObject(source, Number(asset.sizeBytes), asset.mimeType);
         const bytes = await readOriginalBytes(
           source.Body as unknown as AsyncIterable<Uint8Array>,
           Number(asset.sizeBytes),

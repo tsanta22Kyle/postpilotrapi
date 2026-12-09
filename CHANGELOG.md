@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated original storage object metadata validation.
+
 - Separated planning item identifier validation.
 
 - Clarified Pinterest board page size parsing.
