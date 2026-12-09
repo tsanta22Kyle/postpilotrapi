@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated TikTok publication and token validation.
+
 - Separated Pinterest token and board validation.
 
 - Separated queue failure and cancellation handling.

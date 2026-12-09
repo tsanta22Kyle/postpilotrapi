@@ -80,6 +80,28 @@ function auth(token: string) {
     throw new TikTokFailure('INVALID_INPUT', false);
   return { Authorization: `Bearer ${token}` };
 }
+
+/** Verify the fields needed to use a newly issued OAuth token. */
+function assertTokenResponse(
+  result: Record<string, unknown>,
+): asserts result is Record<string, unknown> & {
+  access_token: string;
+  open_id: string;
+  scope: string;
+  expires_in: number;
+} {
+  if (
+    !string(result.access_token) ||
+    !string(result.open_id, 255) ||
+    !string(result.scope, 4096) ||
+    !Number.isSafeInteger(result.expires_in) ||
+    (result.expires_in as number) <= 0 ||
+    (result.expires_in as number) > 315576000 ||
+    (result.refresh_token !== undefined && !string(result.refresh_token))
+  )
+    throw new TikTokFailure('UNKNOWN_OUTCOME', false);
+}
+
 export class TikTokAdapter implements SocialProvider {
   private readonly prefix: URL;
   constructor(
@@ -205,16 +227,7 @@ export class TikTokAdapter implements SocialProvider {
       true,
       false,
     );
-    if (
-      !string(result.access_token) ||
-      !string(result.open_id, 255) ||
-      !string(result.scope, 4096) ||
-      !Number.isSafeInteger(result.expires_in) ||
-      (result.expires_in as number) <= 0 ||
-      (result.expires_in as number) > 315576000 ||
-      (result.refresh_token !== undefined && !string(result.refresh_token))
-    )
-      throw new TikTokFailure('UNKNOWN_OUTCOME', false);
+    assertTokenResponse(result);
     return {
       accessToken: result.access_token,
       openId: result.open_id,
@@ -371,28 +384,47 @@ export class TikTokAdapter implements SocialProvider {
     );
   }
 
-  async publishPhoto(
-    input: PhotoPublication,
-  ): Promise<{ publishId: string; status: 'PROCESSING' }> {
-    if (
-      !input ||
-      !string(input.confirmedCreatorUsername, 255) ||
-      !privacy.includes(input.privacyLevel) ||
-      this.invalidPublicationChoices(input) ||
+  /** Validate the optional text attached to a photo publication. */
+  private invalidPublicationText(input: PhotoPublication): boolean {
+    return (
+      (input.title !== undefined &&
+        (typeof input.title !== 'string' || input.title.length > 90)) ||
+      (input.description !== undefined &&
+        (typeof input.description !== 'string' ||
+          input.description.length > 4000))
+    );
+  }
+
+  /** Validate the photo collection and selected cover before making requests. */
+  private invalidPhotoCollection(input: PhotoPublication): boolean {
+    return (
       !Array.isArray(input.photos) ||
       input.photos.length < 1 ||
       input.photos.length > 35 ||
       !Number.isInteger(input.coverIndex) ||
       input.coverIndex < 0 ||
       input.coverIndex >= input.photos.length ||
-      (input.title !== undefined &&
-        (typeof input.title !== 'string' || input.title.length > 90)) ||
-      (input.description !== undefined &&
-        (typeof input.description !== 'string' ||
-          input.description.length > 4000)) ||
+      this.invalidPublicationText(input) ||
       input.photos.some((photo) => this.invalidPhoto(photo))
+    );
+  }
+
+  /** Reject an invalid publication before loading creator permissions. */
+  private validatePhotoPublication(input: PhotoPublication): void {
+    if (
+      !input ||
+      !string(input.confirmedCreatorUsername, 255) ||
+      !privacy.includes(input.privacyLevel) ||
+      this.invalidPublicationChoices(input) ||
+      this.invalidPhotoCollection(input)
     )
       throw new TikTokFailure('INVALID_INPUT', false);
+  }
+
+  async publishPhoto(
+    input: PhotoPublication,
+  ): Promise<{ publishId: string; status: 'PROCESSING' }> {
+    this.validatePhotoPublication(input);
     const headers = auth(input.accessToken);
     const creator = await this.creatorInfo(input.accessToken);
     if (
