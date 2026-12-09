@@ -15,12 +15,15 @@ import { parseBrandInput, parsePagination } from './brand-input.js';
 import { BrandsService } from './brands.service.js';
 
 type AuthenticatedRequest = Request & { auth: { subject: string } };
+/** Expose authenticated brand management routes. */
 @Controller('brands')
 export class BrandsController {
   constructor(private readonly brands: BrandsService) {}
+  /** Validate input and create a brand owned by the requester. */
   @Post() create(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
     return this.brands.create(req.auth.subject, parseBrandInput(body, true));
   }
+  /** List brands visible to the requester using cursor pagination. */
   @Get() list(
     @Req() req: AuthenticatedRequest,
     @Query('cursor') cursor: unknown,
@@ -29,9 +32,11 @@ export class BrandsController {
     const page = parsePagination(cursor, limit);
     return this.brands.list(req.auth.subject, page.cursor, page.limit);
   }
+  /** Return a brand visible to the requester. */
   @Get(':id') get(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     return this.brands.get(req.auth.subject, id);
   }
+  /** Validate changes and update an authorized brand. */
   @Patch(':id') update(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
@@ -43,6 +48,7 @@ export class BrandsController {
       parseBrandInput(body, false),
     );
   }
+  /** Archive an authorized brand. */
   @Delete(':id') @HttpCode(204) async archive(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,

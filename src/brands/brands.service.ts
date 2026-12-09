@@ -18,16 +18,19 @@ type BrandRecord = {
   updatedAt: Date;
 };
 
+/** Authorize and manage brand operations within database transactions. */
 @Injectable()
 export class BrandsService {
   constructor(private readonly repository: BrandsRepository) {}
 
+  /** Lock the active business user and reject unknown accounts. */
   private async actor(tx: Transaction, subject: string) {
     const user = await this.repository.findActiveActorForUpdate(tx, subject);
     if (!user || !['USER', 'ADMIN'].includes(user.role))
       throw new NotFoundException('Account not found');
     return user;
   }
+  /** Lock an active brand after checking owner or administrator access. */
   private async accessible(tx: Transaction, subject: string, id: string) {
     if (!isUuid(id)) throw new BadRequestException('Invalid brand ID');
     const user = await this.actor(tx, subject);
@@ -42,6 +45,7 @@ export class BrandsService {
     if (!brand) throw new NotFoundException('Brand not found');
     return { brand, membership };
   }
+  /** Run an operation while holding brand authorization and transaction locks. */
   // Preserve rejected-promise behavior for synchronous failures. skipcq: JS-0116
   async withAccess<T>(
     subject: string,
@@ -87,6 +91,7 @@ export class BrandsService {
       },
     };
   }
+  /** Create a brand and its owner membership atomically. */
   // Preserve rejected-promise behavior for synchronous failures. skipcq: JS-0116
   async create(subject: string, input: BrandInput) {
     if (input.name === undefined)
@@ -99,6 +104,7 @@ export class BrandsService {
       return this.map(brand, 'OWNER');
     });
   }
+  /** List active brands visible to the user with cursor pagination. */
   // Preserve rejected-promise behavior for synchronous failures. skipcq: JS-0116
   async list(subject: string, cursor: string | undefined, limit: number) {
     return this.repository.transaction(async (tx) => {
@@ -118,6 +124,7 @@ export class BrandsService {
       return this.mapPage(brands, roles, limit);
     });
   }
+  /** Return an authorized active brand and its membership role. */
   // Preserve rejected-promise behavior for synchronous failures. skipcq: JS-0116
   async get(subject: string, id: string) {
     return this.repository.transaction(async (tx) => {
@@ -125,6 +132,7 @@ export class BrandsService {
       return this.map(brand, membership?.role);
     });
   }
+  /** Update an authorized active brand. */
   // Preserve rejected-promise behavior for synchronous failures. skipcq: JS-0116
   async update(subject: string, id: string, input: BrandInput) {
     return this.repository.transaction(async (tx) => {
@@ -134,6 +142,7 @@ export class BrandsService {
       return this.map(brand, membership?.role);
     });
   }
+  /** Archive a brand after checking access. */
   // Preserve rejected-promise behavior for synchronous failures. skipcq: JS-0116
   async archive(subject: string, id: string) {
     return this.repository.transaction(async (tx) => {
