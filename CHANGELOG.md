@@ -62,6 +62,7 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified identity webhook and TikTok URL validation variable names.
 - Clarified intentionally pending and immediately resolved promises in AI and HTTP test fixtures.
 - Declared ECMAScript module parsing for the identity relay's JavaScript files.
 - Documented test-only analyzer exceptions where explicit undefined arguments exercise an API contract or satisfy mock typing.

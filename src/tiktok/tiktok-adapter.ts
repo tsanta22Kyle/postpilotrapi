@@ -63,13 +63,13 @@ function string(value: unknown, max = 8192): value is string {
 }
 function callback(value: string): boolean {
   try {
-    const u = new URL(value);
+    const parsedUrl = new URL(value);
     return (
-      u.protocol === 'https:' &&
-      !u.username &&
-      !u.password &&
-      !u.search &&
-      !u.hash
+      parsedUrl.protocol === 'https:' &&
+      !parsedUrl.username &&
+      !parsedUrl.password &&
+      !parsedUrl.search &&
+      !parsedUrl.hash
     );
   } catch {
     return false;
@@ -244,9 +244,13 @@ export class TikTokAdapter implements SocialProvider {
     let avatarUrl: string | undefined;
     if (typeof user.avatar_url === 'string') {
       try {
-        const u = new URL(user.avatar_url);
-        if (u.protocol === 'https:' && !u.username && !u.password)
-          avatarUrl = u.toString();
+        const parsedUrl = new URL(user.avatar_url);
+        if (
+          parsedUrl.protocol === 'https:' &&
+          !parsedUrl.username &&
+          !parsedUrl.password
+        )
+          avatarUrl = parsedUrl.toString();
       } catch {
         avatarUrl = undefined;
       }
@@ -304,14 +308,14 @@ export class TikTokAdapter implements SocialProvider {
     try {
       if (!string(value) || /%(?:2f|5c|25)/i.test(new URL(value).pathname))
         return false;
-      const u = new URL(value);
+      const parsedUrl = new URL(value);
       return (
-        u.protocol === 'https:' &&
-        !u.username &&
-        !u.password &&
-        !u.hash &&
-        u.origin === this.prefix.origin &&
-        u.pathname.startsWith(this.prefix.pathname)
+        parsedUrl.protocol === 'https:' &&
+        !parsedUrl.username &&
+        !parsedUrl.password &&
+        !parsedUrl.hash &&
+        parsedUrl.origin === this.prefix.origin &&
+        parsedUrl.pathname.startsWith(this.prefix.pathname)
       );
     } catch {
       return false;

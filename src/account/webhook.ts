@@ -25,27 +25,29 @@ export function parseIdentityEvent(body: Buffer): IdentityEvent {
     const event: unknown = JSON.parse(body.toString('utf8'));
     if (!event || typeof event !== 'object' || Array.isArray(event))
       throw new Error();
-    const e = event as Record<string, unknown>;
+    const eventFields = event as Record<string, unknown>;
     if (
-      Object.keys(e).some(
+      Object.keys(eventFields).some(
         (key) =>
           !['eventId', 'version', 'type', 'subject', 'email'].includes(key),
       ) ||
-      typeof e.eventId !== 'string' ||
-      !uuid.test(e.eventId) ||
-      typeof e.subject !== 'string' ||
-      !uuid.test(e.subject) ||
-      !Number.isSafeInteger(e.version) ||
-      (e.version as number) < 1 ||
-      !['identity.upsert', 'identity.delete'].includes(e.type as string) ||
-      (e.type === 'identity.upsert' &&
-        (typeof e.email !== 'string' ||
-          e.email.length > 320 ||
-          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.email))) ||
-      (e.email !== undefined && typeof e.email !== 'string')
+      typeof eventFields.eventId !== 'string' ||
+      !uuid.test(eventFields.eventId) ||
+      typeof eventFields.subject !== 'string' ||
+      !uuid.test(eventFields.subject) ||
+      !Number.isSafeInteger(eventFields.version) ||
+      (eventFields.version as number) < 1 ||
+      !['identity.upsert', 'identity.delete'].includes(
+        eventFields.type as string,
+      ) ||
+      (eventFields.type === 'identity.upsert' &&
+        (typeof eventFields.email !== 'string' ||
+          eventFields.email.length > 320 ||
+          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(eventFields.email))) ||
+      (eventFields.email !== undefined && typeof eventFields.email !== 'string')
     )
       throw new Error();
-    return e as unknown as IdentityEvent;
+    return eventFields as unknown as IdentityEvent;
   } catch {
     throw new BadRequestException('Invalid identity event');
   }
