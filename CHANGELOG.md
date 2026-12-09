@@ -62,6 +62,7 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated publication destination-choice validation from scheduling input parsing.
 - Clarified fixture and variable names in billing, publication, AI validation and TikTok tests.
 - Clarified layer property and geometry names in the design preview renderer.
 - Clarified identity webhook and TikTok URL validation variable names.

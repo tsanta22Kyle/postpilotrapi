@@ -60,10 +60,63 @@ const tiktokBools = [
   'isAigc',
   'brandedPolicyConfirmed',
 ];
+const fail = (): never => {
+  throw new BadRequestException('Invalid publication request');
+};
+
+function validateTikTokDisclosure(option: Record<string, unknown>): void {
+  if (
+    option.commercialContent !== (option.brandContent || option.brandOrganic) ||
+    (option.commercialContent &&
+      (!option.brandedPolicyConfirmed || option.privacyLevel === 'SELF_ONLY'))
+  )
+    return fail();
+}
+
+function validateTikTokOption(option: Record<string, unknown>): void {
+  if (
+    !allowed(option, tiktokKeys) ||
+    !nonempty(option.confirmedCreatorUsername) ||
+    !nonempty(option.privacyLevel) ||
+    tiktokBools.some((key) => typeof option[key] !== 'boolean')
+  )
+    return fail();
+  if (
+    option.consentGiven !== true ||
+    option.musicUsageConfirmed !== true ||
+    !Number.isSafeInteger(option.coverIndex) ||
+    (option.coverIndex as number) < 0
+  )
+    return fail();
+  validateTikTokDisclosure(option);
+}
+
+function validateDestinationOption(
+  option: unknown,
+  ids: string[],
+  seen: Set<string>,
+): void {
+  if (
+    !object(option) ||
+    typeof option.socialAccountId !== 'string' ||
+    !ids.includes(option.socialAccountId) ||
+    seen.has(option.socialAccountId)
+  )
+    return fail();
+  seen.add(option.socialAccountId);
+  if (option.platform === 'PINTEREST') {
+    if (
+      !allowed(option, ['socialAccountId', 'platform', 'boardId']) ||
+      !nonempty(option.boardId)
+    )
+      return fail();
+    return;
+  }
+  if (option.platform !== 'TIKTOK') return fail();
+  validateTikTokOption(option);
+}
+
 export function validateSchedule(input: unknown): ScheduleInput {
-  const fail = (): never => {
-    throw new BadRequestException('Invalid publication request');
-  };
   if (
     !object(input) ||
     !allowed(input, [
@@ -101,40 +154,7 @@ export function validateSchedule(input: unknown): ScheduleInput {
   const options = input.destinationOptions ?? [];
   if (!Array.isArray(options) || options.length > ids.length) return fail();
   const seen = new Set<string>();
-  for (const option of options) {
-    if (
-      !object(option) ||
-      typeof option.socialAccountId !== 'string' ||
-      !ids.includes(option.socialAccountId) ||
-      seen.has(option.socialAccountId)
-    )
-      return fail();
-    seen.add(option.socialAccountId);
-    if (option.platform === 'PINTEREST') {
-      if (
-        !allowed(option, ['socialAccountId', 'platform', 'boardId']) ||
-        !nonempty(option.boardId)
-      )
-        return fail();
-    } else if (option.platform === 'TIKTOK') {
-      if (
-        !allowed(option, tiktokKeys) ||
-        !nonempty(option.confirmedCreatorUsername) ||
-        !nonempty(option.privacyLevel) ||
-        tiktokBools.some((key) => typeof option[key] !== 'boolean') ||
-        option.consentGiven !== true ||
-        option.musicUsageConfirmed !== true ||
-        !Number.isSafeInteger(option.coverIndex) ||
-        (option.coverIndex as number) < 0 ||
-        option.commercialContent !==
-          (option.brandContent || option.brandOrganic) ||
-        (option.commercialContent &&
-          (!option.brandedPolicyConfirmed ||
-            option.privacyLevel === 'SELF_ONLY'))
-      )
-        return fail();
-    } else return fail();
-  }
+  for (const option of options) validateDestinationOption(option, ids, seen);
   return {
     socialAccountIds: ids,
     scheduledAt,
