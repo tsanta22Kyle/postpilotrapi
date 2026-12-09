@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated AI image reference loading and result decoding.
+
 - Separated X media, publication and response checks.
 
 - Clarified OAuth callback fields and provider avatar validation.

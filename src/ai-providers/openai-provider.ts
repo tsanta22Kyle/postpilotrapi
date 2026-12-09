@@ -130,6 +130,44 @@ function validateImageRequest(input: ImageRequest): void {
   )
     throw new ProviderFailure('REJECTED');
 }
+
+/** Load a bounded supported reference image before submitting an edit request. */
+async function loadReferenceImage(
+  assets: AiAssetStore,
+  jobId: string,
+  assetId: string,
+  index: number,
+) {
+  const data = await assets.load({ jobId, assetId });
+  if (
+    !Buffer.isBuffer(data.bytes) ||
+    !data.bytes.length ||
+    data.bytes.length > 20000000 ||
+    !['image/png', 'image/jpeg', 'image/webp'].includes(data.mimeType)
+  )
+    throw new ProviderFailure('REJECTED');
+  return toFile(data.bytes, `reference-${index}`, { type: data.mimeType });
+}
+
+/** Decode exactly one bounded image returned by the provider. */
+function decodeGeneratedImage(
+  data: Array<{ b64_json?: string }> | undefined,
+): Buffer {
+  const encoded = data?.[0]?.b64_json;
+  if (
+    data?.length !== 1 ||
+    !boundedString(encoded, 40000000) ||
+    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
+      encoded,
+    )
+  )
+    throw new ProviderFailure('INVALID_OUTPUT');
+  const bytes = Buffer.from(encoded, 'base64');
+  if (!bytes.length || bytes.length > 30000000)
+    throw new ProviderFailure('INVALID_OUTPUT');
+  return bytes;
+}
+
 /** Single-attempt calls: the caller owns durable state, budgets and ambiguous outcomes. */
 export class OpenAiProvider implements TextProvider, ImageProvider {
   constructor(
@@ -217,19 +255,9 @@ export class OpenAiProvider implements TextProvider, ImageProvider {
     const assets = this.assets;
     validateImageRequest(input);
     const files = await Promise.all(
-      input.referenceAssetIds.map(async (assetId, index) => {
-        const data = await assets.load({ jobId: input.jobId, assetId });
-        if (
-          !Buffer.isBuffer(data.bytes) ||
-          !data.bytes.length ||
-          data.bytes.length > 20000000 ||
-          !['image/png', 'image/jpeg', 'image/webp'].includes(data.mimeType)
-        )
-          throw new ProviderFailure('REJECTED');
-        return toFile(data.bytes, `reference-${index}`, {
-          type: data.mimeType,
-        });
-      }),
+      input.referenceAssetIds.map((assetId, index) =>
+        loadReferenceImage(assets, input.jobId, assetId, index),
+      ),
     );
     const params = {
       model: this.config.imageModel,
@@ -251,18 +279,7 @@ export class OpenAiProvider implements TextProvider, ImageProvider {
             timeout: input.timeoutMs,
           }),
     );
-    const encoded = result.data?.[0]?.b64_json;
-    if (
-      result.data?.length !== 1 ||
-      !boundedString(encoded, 40000000) ||
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
-        encoded,
-      )
-    )
-      throw new ProviderFailure('INVALID_OUTPUT');
-    const bytes = Buffer.from(encoded, 'base64');
-    if (!bytes.length || bytes.length > 30000000)
-      throw new ProviderFailure('INVALID_OUTPUT');
+    const bytes = decodeGeneratedImage(result.data);
     const saved = await assets.save({
       jobId: input.jobId,
       bytes,
