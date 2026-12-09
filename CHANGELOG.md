@@ -62,6 +62,10 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Refined DeepSource test and generated-file patterns and replaced credential-like configuration examples with an empty placeholder and per-run test values.
+- Reused the validated queue job identifier across lease and completion operations without non-null assertions.
+- Documented targeted DeepSource exceptions for framework-required NestJS module classes.
+- Clarified invalid TikTok avatar handling and the malicious URL fixture used to test brand input validation.
 - Extracted account, role authorization, brand, brand context, brand kit, campaign, post, planning, design, generation, publication, social account and asset persistence into feature-owned repositories while preserving transaction boundaries, row locks and job leases.
 - Validate account timezones before persisting profile changes so future monthly quotas can use a valid calendar timezone.
 - Allowed planned posts to omit their not-yet-selected content type and visual format as null; these values must be chosen before content generation or publication.
