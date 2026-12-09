@@ -79,6 +79,7 @@ export class PostsService {
       throw error;
     }
   }
+  // Keep pre-transaction input errors as promise rejections. skipcq: JS-0116
   async create(subject: string, input: CreatePostInput) {
     return this.brands.withAccess(subject, input.brandId, async (tx) => {
       if (input.campaignId) {
@@ -105,6 +106,7 @@ export class PostsService {
       return this.map(post);
     });
   }
+  // Keep pre-transaction input errors as promise rejections. skipcq: JS-0116
   async list(subject: string, filters: PostFilters) {
     return this.brands.withAccess(subject, filters.brandId, async (tx) => {
       const rows = await this.repository.list(tx, filters);

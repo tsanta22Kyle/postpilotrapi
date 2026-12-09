@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented asynchronous post service error behavior for DeepSource.
+
 - Clarified post creation validation for platforms and reference assets.
 
 - Documented asynchronous campaign validation contracts for DeepSource.
