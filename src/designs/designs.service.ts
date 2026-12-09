@@ -12,6 +12,17 @@ import type { DesignInput } from './design-input.js';
 type JsonValue =
   string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
+/** Lock referenced assets in a stable order and avoid duplicate checks. */
+function referencedAssetIds(input: DesignInput): string[] {
+  return [
+    ...new Set(
+      input.layers
+        .map((layer) => layer.assetId)
+        .filter((id): id is string => typeof id === 'string'),
+    ),
+  ].sort();
+}
+
 @Injectable()
 export class DesignsService {
   constructor(
@@ -65,6 +76,31 @@ export class DesignsService {
       updatedAt: doc.updatedAt,
     };
   }
+
+  /** Verify every referenced asset belongs to this brand and is ready. */
+  private async validateAssets(
+    tx: Transaction,
+    brandId: string,
+    assetIds: string[],
+  ): Promise<void> {
+    for (const id of assetIds) {
+      const asset = await this.repository.findReadyAsset(tx, id, brandId);
+      if (!asset) throw new BadRequestException('Design asset unavailable');
+    }
+  }
+
+  /** Preserve references from this post to every asset used by the version. */
+  private async ensureAssetReferences(
+    tx: Transaction,
+    postId: string,
+    assetIds: string[],
+  ): Promise<void> {
+    for (const assetId of assetIds) {
+      const existing = await this.repository.findReference(tx, postId, assetId);
+      if (!existing) await this.repository.addReference(tx, postId, assetId);
+    }
+  }
+
   get(subject: string, postId: string) {
     return this.withPost(subject, postId, async (tx) => {
       const doc = await this.repository.findDocument(tx, postId);
@@ -94,26 +130,10 @@ export class DesignsService {
       let doc = await this.repository.lockDocument(tx, postId);
       if ((doc?.currentVersion ?? 0) !== expectedVersion)
         throw new PreconditionFailedException('Design was modified');
-      const assetIds = [
-        ...new Set(
-          input.layers
-            .map((layer) => layer.assetId)
-            .filter((id): id is string => typeof id === 'string'),
-        ),
-      ].sort();
-      for (const id of assetIds) {
-        const asset = await this.repository.findReadyAsset(tx, id, brandId);
-        if (!asset) throw new BadRequestException('Design asset unavailable');
-      }
+      const assetIds = referencedAssetIds(input);
+      await this.validateAssets(tx, brandId, assetIds);
       if (!doc) doc = await this.repository.createDocument(tx, postId);
-      for (const assetId of assetIds) {
-        const existing = await this.repository.findReference(
-          tx,
-          postId,
-          assetId,
-        );
-        if (!existing) await this.repository.addReference(tx, postId, assetId);
-      }
+      await this.ensureAssetReferences(tx, postId, assetIds);
       const nextVersion = expectedVersion + 1;
       const background = JSON.parse(
         JSON.stringify(input.background),

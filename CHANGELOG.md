@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated design asset validation and reference creation.
+
 - Clarified campaign edit and date rules.
 
 - Documented campaign persistence defaults.
