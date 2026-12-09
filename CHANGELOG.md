@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated asset list filter validation.
+
 - Clarified active cleanup job validation.
 
 - Documented generation request validation and defaulting rules.

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -11,11 +12,38 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { parsePagination } from '../brands/brand-input.js';
-import { BadRequestException } from '@nestjs/common';
 import { parseAssetUpload } from './asset-input.js';
 import { AssetsService } from './assets.service.js';
 
 type AuthenticatedRequest = Request & { auth: { subject: string } };
+
+/** Validate asset search filters and cursor pagination. */
+function parseAssetList(
+  type: unknown,
+  search: unknown,
+  cursor: unknown,
+  limit: unknown,
+): { type?: string; search?: string; cursor?: string; limit: number } {
+  if (
+    type !== undefined &&
+    (typeof type !== 'string' ||
+      !['IMAGE', 'VIDEO', 'LOGO', 'ILLUSTRATION', 'FONT', 'OTHER'].includes(
+        type,
+      ))
+  )
+    throw new BadRequestException('Invalid asset type');
+  if (
+    search !== undefined &&
+    (typeof search !== 'string' || search.length > 255)
+  )
+    throw new BadRequestException('Invalid search');
+  return {
+    ...parsePagination(cursor, limit),
+    type: type as string | undefined,
+    search: search as string | undefined,
+  };
+}
+
 @Controller('brands/:brandId/assets')
 export class AssetsController {
   constructor(private readonly assets: AssetsService) {}
@@ -38,24 +66,11 @@ export class AssetsController {
     @Query('cursor') cursor: unknown,
     @Query('limit') limit: unknown,
   ) {
-    if (
-      type !== undefined &&
-      (typeof type !== 'string' ||
-        !['IMAGE', 'VIDEO', 'LOGO', 'ILLUSTRATION', 'FONT', 'OTHER'].includes(
-          type,
-        ))
-    )
-      throw new BadRequestException('Invalid asset type');
-    if (
-      search !== undefined &&
-      (typeof search !== 'string' || search.length > 255)
-    )
-      throw new BadRequestException('Invalid search');
-    return this.assets.list(req.auth.subject, brandId, {
-      ...parsePagination(cursor, limit),
-      type: type as string | undefined,
-      search: search as string | undefined,
-    });
+    return this.assets.list(
+      req.auth.subject,
+      brandId,
+      parseAssetList(type, search, cursor, limit),
+    );
   }
   @Get(':assetId') get(
     @Req() req: AuthenticatedRequest,
