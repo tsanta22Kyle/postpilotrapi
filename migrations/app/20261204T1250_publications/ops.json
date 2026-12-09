@@ -1,0 +1,431 @@
+[
+  {
+    "id": "table.Publication",
+    "label": "Create table \"Publication\"",
+    "summary": "Creates table \"Publication\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Publication"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Publication\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"Publication\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"Publication\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Publication\"",
+        "sql": "CREATE TABLE \"public\".\"Publication\" (\n  \"captionOverride\" text,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"destinationOptions\" json,\n  \"effectStartedAt\" timestamptz(3),\n  \"errorCode\" text,\n  \"id\" uuid NOT NULL,\n  \"jobId\" uuid NOT NULL,\n  \"permalink\" text,\n  \"postId\" uuid NOT NULL,\n  \"providerPostId\" text,\n  \"publishedAt\" timestamptz(3),\n  \"retryOfPublicationId\" uuid,\n  \"scheduledAt\" timestamptz(3) NOT NULL,\n  \"socialAccountId\" uuid NOT NULL,\n  \"status\" text DEFAULT 'SCHEDULED' NOT NULL,\n  \"updatedAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Publication\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": ["\"public\".\"Publication\"", "r", "p"],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"Publication\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.Publication.Publication_jobId_key",
+    "label": "Add unique constraint on \"Publication\" (jobId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Publication_jobId_key",
+        "table": "Publication"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Publication_jobId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Publication_jobId_key",
+          "public",
+          "\"public\".\"Publication\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"Publication_jobId_key\" on \"Publication\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"Publication_jobId_key\"",
+        "sql": "ALTER TABLE \"public\".\"Publication\" ADD CONSTRAINT \"Publication_jobId_key\" UNIQUE (\"jobId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"Publication_jobId_key\" exists on (jobId)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "Publication_jobId_key",
+          "public",
+          "\"public\".\"Publication\"",
+          "u",
+          "[\"jobId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Publication.Publication_postId_id_idx_ddc6fd3a",
+    "label": "Create index \"Publication_postId_id_idx_ddc6fd3a\" on \"Publication\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Publication_postId_id_idx_ddc6fd3a",
+        "table": "Publication"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Publication_postId_id_idx_ddc6fd3a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"Publication_postId_id_idx_ddc6fd3a\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Publication_postId_id_idx_ddc6fd3a\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Publication_postId_id_idx_ddc6fd3a\"",
+        "sql": "CREATE INDEX \"Publication_postId_id_idx_ddc6fd3a\" ON \"public\".\"Publication\" (\"postId\", \"id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Publication_postId_id_idx_ddc6fd3a\" exists on \"Publication\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Publication_postId_id_idx_ddc6fd3a\"",
+          "i",
+          "I",
+          "\"public\".\"Publication\"",
+          "btree",
+          "[\"postId\",\"id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Publication.Publication_postId_idx_a7a72715",
+    "label": "Create index \"Publication_postId_idx_a7a72715\" on \"Publication\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Publication_postId_idx_a7a72715",
+        "table": "Publication"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Publication_postId_idx_a7a72715\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"Publication_postId_idx_a7a72715\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Publication_postId_idx_a7a72715\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Publication_postId_idx_a7a72715\"",
+        "sql": "CREATE INDEX \"Publication_postId_idx_a7a72715\" ON \"public\".\"Publication\" (\"postId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Publication_postId_idx_a7a72715\" exists on \"Publication\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Publication_postId_idx_a7a72715\"",
+          "i",
+          "I",
+          "\"public\".\"Publication\"",
+          "btree",
+          "[\"postId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Publication.Publication_socialAccountId_id_idx_cbeaf53b",
+    "label": "Create index \"Publication_socialAccountId_id_idx_cbeaf53b\" on \"Publication\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Publication_socialAccountId_id_idx_cbeaf53b",
+        "table": "Publication"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Publication_socialAccountId_id_idx_cbeaf53b\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Publication_socialAccountId_id_idx_cbeaf53b\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Publication_socialAccountId_id_idx_cbeaf53b\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Publication_socialAccountId_id_idx_cbeaf53b\"",
+        "sql": "CREATE INDEX \"Publication_socialAccountId_id_idx_cbeaf53b\" ON \"public\".\"Publication\" (\"socialAccountId\", \"id\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Publication_socialAccountId_id_idx_cbeaf53b\" exists on \"Publication\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Publication_socialAccountId_id_idx_cbeaf53b\"",
+          "i",
+          "I",
+          "\"public\".\"Publication\"",
+          "btree",
+          "[\"socialAccountId\",\"id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Publication.Publication_socialAccountId_idx_a01ecfb2",
+    "label": "Create index \"Publication_socialAccountId_idx_a01ecfb2\" on \"Publication\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Publication_socialAccountId_idx_a01ecfb2",
+        "table": "Publication"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Publication_socialAccountId_idx_a01ecfb2\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"Publication_socialAccountId_idx_a01ecfb2\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Publication_socialAccountId_idx_a01ecfb2\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Publication_socialAccountId_idx_a01ecfb2\"",
+        "sql": "CREATE INDEX \"Publication_socialAccountId_idx_a01ecfb2\" ON \"public\".\"Publication\" (\"socialAccountId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Publication_socialAccountId_idx_a01ecfb2\" exists on \"Publication\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Publication_socialAccountId_idx_a01ecfb2\"",
+          "i",
+          "I",
+          "\"public\".\"Publication\"",
+          "btree",
+          "[\"socialAccountId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Publication.Publication_status_scheduledAt_idx_62252894",
+    "label": "Create index \"Publication_status_scheduledAt_idx_62252894\" on \"Publication\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Publication_status_scheduledAt_idx_62252894",
+        "table": "Publication"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Publication_status_scheduledAt_idx_62252894\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Publication_status_scheduledAt_idx_62252894\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Publication_status_scheduledAt_idx_62252894\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Publication_status_scheduledAt_idx_62252894\"",
+        "sql": "CREATE INDEX \"Publication_status_scheduledAt_idx_62252894\" ON \"public\".\"Publication\" (\"status\", \"scheduledAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Publication_status_scheduledAt_idx_62252894\" exists on \"Publication\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Publication_status_scheduledAt_idx_62252894\"",
+          "i",
+          "I",
+          "\"public\".\"Publication\"",
+          "btree",
+          "[\"status\",\"scheduledAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Publication.Publication_postId_fkey",
+    "label": "Add foreign key \"Publication_postId_fkey\" on \"Publication\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Publication_postId_fkey",
+        "table": "Publication"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Publication_postId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Publication_postId_fkey",
+          "public",
+          "\"public\".\"Publication\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Publication_postId_fkey\" on \"Publication\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Publication_postId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Publication\"\nADD CONSTRAINT \"Publication_postId_fkey\"\nFOREIGN KEY (\"postId\")\nREFERENCES \"public\".\"Post\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Publication_postId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Publication_postId_fkey",
+          "public",
+          "\"public\".\"Publication\"",
+          "f",
+          "[\"postId\"]",
+          "\"public\".\"Post\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Publication.Publication_socialAccountId_fkey",
+    "label": "Add foreign key \"Publication_socialAccountId_fkey\" on \"Publication\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Publication_socialAccountId_fkey",
+        "table": "Publication"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Publication_socialAccountId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Publication_socialAccountId_fkey",
+          "public",
+          "\"public\".\"Publication\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"Publication_socialAccountId_fkey\" on \"Publication\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Publication_socialAccountId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Publication\"\nADD CONSTRAINT \"Publication_socialAccountId_fkey\"\nFOREIGN KEY (\"socialAccountId\")\nREFERENCES \"public\".\"SocialAccount\" (\"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Publication_socialAccountId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "Publication_socialAccountId_fkey",
+          "public",
+          "\"public\".\"Publication\"",
+          "f",
+          "[\"socialAccountId\"]",
+          "\"public\".\"SocialAccount\"",
+          "[\"id\"]",
+          "a",
+          "a"
+        ]
+      }
+    ]
+  }
+]

@@ -38,6 +38,129 @@ tags:
   - name: Publications
   - name: Analytics
 paths:
+  /social-accounts/facebook/page-selections/{selectionId}:
+    parameters:
+      - name: selectionId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        description: Opaque, short-lived identifier returned in the approved callback redirect, bound to the initiating user and brand.
+    get:
+      tags: [Social accounts]
+      operationId: listFacebookPagesForSelection
+      summary: List Facebook Pages available for this connection
+      responses:
+        '200':
+          description: Pages available for explicit selection; provider tokens remain server-side.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FacebookPageSelection' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Social accounts]
+      operationId: completeFacebookPageSelection
+      summary: Connect the Facebook Page explicitly selected by the user
+      description: The selection is bound to the authenticated initiating user and brand, expires and can be consumed only once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pageId]
+              properties:
+                pageId: { type: string, pattern: '^\d{1,64}$' }
+      responses:
+        '200':
+          description: Connected Facebook Page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SocialAccount' }
+        default: { $ref: '#/components/responses/Problem' }
+  /social-accounts/{socialAccountId}/pinterest-boards:
+    get:
+      tags: [Social accounts]
+      operationId: listPinterestBoards
+      summary: List available Pinterest boards for an authorized connected account
+      parameters:
+        - name: socialAccountId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/UUID' }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Boards available for user selection
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PinterestBoardPage' }
+        default: { $ref: '#/components/responses/Problem' }
+  /social-accounts/{socialAccountId}/tiktok-creator-info:
+    get:
+      tags: [Social accounts]
+      operationId: getTikTokCreatorInfo
+      summary: Get current TikTok creator choices for a connected account
+      description: Fetch current creator information before presenting privacy and interaction choices; a choice must not be selected automatically.
+      parameters:
+        - name: socialAccountId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/UUID' }
+      responses:
+        '200':
+          description: Current creator choices
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TikTokCreatorInfo' }
+        default: { $ref: '#/components/responses/Problem' }
+  /webhooks/supabase:
+    post:
+      tags: [Account]
+      operationId: receiveSupabaseIdentityWebhook
+      summary: Receive a signed identity event from the trusted Supabase event relay
+      description: The relay signs the exact request body and supplies a stable event ID and a monotonic per-user event version. This is not a native Supabase database webhook format.
+      security: []
+      parameters:
+        - in: header
+          name: X-Webhook-Signature
+          required: true
+          schema: { type: string }
+          description: Lowercase hexadecimal HMAC-SHA256 of the exact raw request body.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IdentityWebhookEvent' }
+      responses:
+        '204': { description: Event recorded or already processed }
+        '401': { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /social-accounts/callback:
+    get:
+      tags: [Social accounts]
+      operationId: socialAccountCallback
+      summary: Complete a social provider authorization
+      description: Validate a short-lived single-use state and redirect to an approved application URL. For Facebook Page selection, the approved redirect carries oauth=select_page and a short-lived selectionId; provider tokens never reach the browser.
+      security: []
+      parameters:
+        - in: query
+          name: state
+          required: true
+          schema: { type: string }
+        - in: query
+          name: code
+          schema: { type: string }
+        - in: query
+          name: error
+          schema: { type: string }
+      responses:
+        '302':
+          description: Redirect to the approved application URL after success or provider failure.
+          headers:
+            Location: { schema: { type: string, format: uri } }
+        default: { $ref: '#/components/responses/Problem' }
   /me:
     get:
       tags: [Account]
@@ -389,6 +512,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/GenerationAccepted' }
+        '501':
+          description: Planning generation is not implemented yet.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         default: { $ref: '#/components/responses/Problem' }
     put:
       tags: [Planning]
@@ -525,6 +653,10 @@ paths:
       responses:
         '200':
           description: Design document
+          headers:
+            ETag:
+              description: Strong version identifier for the next If-Match request.
+              schema: { type: string }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DesignDocument' }
@@ -554,6 +686,11 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
+        '428':
+          description: If-Match is required; use "0" when creating the first design.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         default: { $ref: '#/components/responses/Problem' }
   /posts/{postId}/design/preview:
     parameters:
@@ -577,6 +714,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/GenerationAccepted' }
+        '501':
+          description: Preview rendering is not implemented yet.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         default: { $ref: '#/components/responses/Problem' }
   /posts/{postId}/generations:
     parameters:
@@ -602,6 +744,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/GenerationAccepted' }
+        '501':
+          description: Generation submission is not implemented yet.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         default: { $ref: '#/components/responses/Problem' }
   /generations/{generationId}:
     parameters:
@@ -734,6 +881,11 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
+        '501':
+          description: Publication scheduling is not implemented yet.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         default: { $ref: '#/components/responses/Problem' }
   /publications:
     get:
@@ -816,6 +968,11 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
+        '501':
+          description: Publication retries are not implemented yet.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         default: { $ref: '#/components/responses/Problem' }
   /analytics/overview:
     get:
@@ -867,7 +1024,7 @@ components:
       name: If-Match
       in: header
       required: true
-      description: ETag of the design version being edited.
+      description: Strong ETag of the version being edited; use "0" when creating the first design.
       schema: { type: string }
   responses:
     Problem:
@@ -876,6 +1033,40 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
   schemas:
+    FacebookPageSelection:
+      type: object
+      required: [brandId, pages, expiresAt]
+      properties:
+        brandId: { $ref: '#/components/schemas/UUID' }
+        expiresAt: { type: string, format: date-time }
+        pages:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string }
+              name: { type: string }
+    IdentityWebhookEvent:
+      type: object
+      additionalProperties: false
+      required: [eventId, version, type, subject]
+      properties:
+        eventId: { type: string, format: uuid }
+        version:
+          {
+            type: integer,
+            minimum: 1,
+            description: Monotonically increasing version for this subject.,
+          }
+        type: { type: string, enum: [identity.upsert, identity.delete] }
+        subject: { type: string, format: uuid }
+        email:
+          {
+            type: string,
+            format: email,
+            description: Required for identity.upsert.,
+          }
     UUID:
       type: string
       format: uuid
@@ -889,6 +1080,13 @@ components:
         avatarUrl: { type: [string, 'null'], format: uri }
         locale: { type: string, default: fr-FR }
         timezone: { type: string, default: Indian/Antananarivo }
+        platformRole:
+          {
+            type: string,
+            enum: [USER, ADMIN],
+            description: Server-managed platform role,
+            separate from brand membership roles.,
+          }
         createdAt: { type: string, format: date-time }
     UpdateUserRequest:
       type: object
@@ -954,9 +1152,20 @@ components:
         sourceNotes: { type: [string, 'null'] }
         updatedAt: { type: string, format: date-time }
     BrandContextInput:
-      allOf:
-        - { $ref: '#/components/schemas/BrandContext' }
+      type: object
+      additionalProperties: false
       required: [audience, toneOfVoice, objectives]
+      properties:
+        businessSummary: { type: [string, 'null'] }
+        products: { type: array, items: { type: string } }
+        services: { type: array, items: { type: string } }
+        audience: { type: array, items: { type: string } }
+        toneOfVoice: { type: array, items: { type: string } }
+        keyMessages: { type: array, items: { type: string } }
+        avoidedTopics: { type: array, items: { type: string } }
+        competitors: { type: array, items: { type: string } }
+        objectives: { type: array, items: { type: string } }
+        sourceNotes: { type: [string, 'null'] }
     BrandKit:
       type: object
       required: [brandId, colors, fonts, updatedAt]
@@ -988,9 +1197,14 @@ components:
         visualGuidelines: { type: array, items: { type: string } }
         updatedAt: { type: string, format: date-time }
     BrandKitInput:
-      allOf:
-        - { $ref: '#/components/schemas/BrandKit' }
+      type: object
+      additionalProperties: false
       required: [colors, fonts]
+      properties:
+        logoAssetId: { type: [string, 'null'], format: uuid }
+        colors: { $ref: '#/components/schemas/BrandKit/properties/colors' }
+        fonts: { $ref: '#/components/schemas/BrandKit/properties/fonts' }
+        visualGuidelines: { type: array, items: { type: string } }
     AssetType:
       type: string
       enum: [IMAGE, VIDEO, LOGO, ILLUSTRATION, FONT, OTHER]
@@ -1175,6 +1389,12 @@ components:
       type: object
       required: [topic, objective, platform, scheduledAt]
       properties:
+        id:
+          {
+            type: string,
+            format: uuid,
+            description: Existing draft item identifier; omit for a new item.,
+          }
         topic: { type: string }
         angle: { type: string }
         objective: { type: string }
@@ -1236,8 +1456,12 @@ components:
             uniqueItems: true,
             items: { $ref: '#/components/schemas/Platform' },
           }
-        postType: { $ref: '#/components/schemas/PostType' }
-        format: { $ref: '#/components/schemas/PostFormat' }
+        postType:
+          description: Null only for a planned post whose content type has not yet been selected.
+          anyOf: [{ $ref: '#/components/schemas/PostType' }, { type: 'null' }]
+        format:
+          description: Null only for a planned post whose visual format has not yet been selected.
+          anyOf: [{ $ref: '#/components/schemas/PostFormat' }, { type: 'null' }]
         caption: { type: [string, 'null'] }
         hashtags: { type: array, items: { type: string } }
         callToAction: { type: [string, 'null'] }
@@ -1262,10 +1486,17 @@ components:
         postType: { $ref: '#/components/schemas/PostType' }
         format: { $ref: '#/components/schemas/PostFormat' }
         brief: { type: string, minLength: 5, maxLength: 5000 }
+        referenceAssetIds:
+          type: array
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/UUID' }
+          description: Ready reference assets belonging to the post's brand.
         scheduledAt: { type: string, format: date-time }
     UpdatePostRequest:
       type: object
       properties:
+        postType: { $ref: '#/components/schemas/PostType' }
+        format: { $ref: '#/components/schemas/PostFormat' }
         title: { type: [string, 'null'] }
         caption: { type: [string, 'null'] }
         hashtags: { type: array, items: { type: string } }
@@ -1496,6 +1727,153 @@ components:
           {
             type: string,
             description: Shared caption override used for every selected account in v1.,
+          }
+        destinationOptions:
+          type: array
+          description: Provider-specific user choices keyed by selected social account. Exactly one entry is required for each selected Pinterest or TikTok account; other accounts must not have an entry. Validate all entries before creating any publication and revalidate provider eligibility before dispatch; never infer user consent or silently change a destination.
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/PinterestPublicationOptions'
+              - $ref: '#/components/schemas/TikTokPublicationOptions'
+    PinterestPublicationOptions:
+      type: object
+      additionalProperties: false
+      required: [socialAccountId, platform, boardId]
+      properties:
+        socialAccountId: { $ref: '#/components/schemas/UUID' }
+        platform: { type: string, enum: [PINTEREST] }
+        boardId:
+          {
+            type: string,
+            minLength: 1,
+            description: Board explicitly selected by the user and verified against this connected account.,
+          }
+    PinterestBoardPage:
+      type: object
+      required: [data, page]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string }
+              name: { type: string }
+        page:
+          type: object
+          required: [hasMore]
+          properties:
+            hasMore: { type: boolean }
+            nextCursor: { type: [string, 'null'] }
+    TikTokCreatorInfo:
+      type: object
+      required: [creatorUsername, privacyLevels, commentsAllowed]
+      properties:
+        creatorUsername:
+          {
+            type: string,
+            description: Current creator username to display and confirm before publication.,
+          }
+        creatorDisplayName: { type: string }
+        privacyLevels:
+          {
+            type: array,
+            items: { type: string },
+            description: Values supplied by the provider for this creator.,
+          }
+        commentsAllowed:
+          {
+            type: boolean,
+            description: Whether the provider permits the creator to enable comments.,
+          }
+    TikTokPublicationOptions:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          socialAccountId,
+          platform,
+          confirmedCreatorUsername,
+          privacyLevel,
+          allowComments,
+          autoAddMusic,
+          commercialContent,
+          brandContent,
+          brandOrganic,
+          isAigc,
+          consentGiven,
+          musicUsageConfirmed,
+          brandedPolicyConfirmed,
+          coverIndex,
+        ]
+      properties:
+        socialAccountId: { $ref: '#/components/schemas/UUID' }
+        platform: { type: string, enum: [TIKTOK] }
+        confirmedCreatorUsername:
+          {
+            type: string,
+            minLength: 1,
+            description: Creator identity explicitly confirmed by the user against current creator information.,
+          }
+        privacyLevel:
+          {
+            type: string,
+            minLength: 1,
+            description: User-selected value from the current creator-info response; never preselect a value.,
+          }
+        allowComments:
+          {
+            type: boolean,
+            description: User choice constrained by the current creator-info response.,
+          }
+        autoAddMusic:
+          {
+            type: boolean,
+            description: Explicit user choice about automatically adding music.,
+          }
+        commercialContent:
+          {
+            type: boolean,
+            description: User disclosure that the post contains commercial content.,
+          }
+        brandContent:
+          {
+            type: boolean,
+            description: User choice declaring third-party promotional content.,
+          }
+        brandOrganic:
+          {
+            type: boolean,
+            description: User choice declaring promotion of the creator's own business.,
+          }
+        isAigc:
+          {
+            type: boolean,
+            description: User disclosure that the content is AI-generated.,
+          }
+        consentGiven:
+          {
+            type: boolean,
+            const: true,
+            description: Explicit consent to publish after reviewing the content and TikTok disclosure.,
+          }
+        musicUsageConfirmed:
+          {
+            type: boolean,
+            const: true,
+            description: User confirms the applicable TikTok music usage disclosure.,
+          }
+        brandedPolicyConfirmed:
+          {
+            type: boolean,
+            description: User confirms the applicable branded content policy when commercial content is selected.,
+          }
+        coverIndex:
+          {
+            type: integer,
+            minimum: 0,
+            description: Index of the selected cover image among the submitted photos.,
           }
     PublicationPage:
       allOf:

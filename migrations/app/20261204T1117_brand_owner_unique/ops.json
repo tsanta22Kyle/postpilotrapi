@@ -1,0 +1,48 @@
+[
+  {
+    "id": "index.BrandMembership.brand_one_active_owner_7eb8904a",
+    "label": "Create index \"brand_one_active_owner_7eb8904a\" on \"BrandMembership\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "brand_one_active_owner_7eb8904a",
+        "table": "BrandMembership"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"brand_one_active_owner_7eb8904a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": ["\"public\".\"brand_one_active_owner_7eb8904a\""],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"brand_one_active_owner_7eb8904a\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"brand_one_active_owner_7eb8904a\"",
+        "sql": "CREATE UNIQUE INDEX \"brand_one_active_owner_7eb8904a\" ON \"public\".\"BrandMembership\" (\"brandId\") WHERE ((\"role\" = 'OWNER' AND \"revokedAt\" IS NULL))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"brand_one_active_owner_7eb8904a\" exists on \"BrandMembership\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"brand_one_active_owner_7eb8904a\"",
+          "i",
+          "I",
+          "\"public\".\"BrandMembership\"",
+          "btree",
+          "[\"brandId\"]"
+        ]
+      }
+    ]
+  }
+]

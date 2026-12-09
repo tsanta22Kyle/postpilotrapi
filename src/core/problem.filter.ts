@@ -8,6 +8,7 @@ import {
 import { HttpAdapterHost } from '@nestjs/core';
 import { STATUS_CODES } from 'node:http';
 
+/** Map exceptions to problem details without exposing internal server errors. */
 export function toProblem(error: unknown) {
   const status =
     error instanceof HttpException
@@ -37,9 +38,11 @@ export function toProblem(error: unknown) {
   };
 }
 
+/** Return consistent HTTP problem responses for uncaught exceptions. */
 @Catch()
 export class ProblemFilter implements ExceptionFilter {
   constructor(private readonly adapterHost: HttpAdapterHost) {}
+  /** Serialize an exception through the configured HTTP adapter. */
   catch(error: unknown, host: ArgumentsHost) {
     const { httpAdapter } = this.adapterHost;
     const response = host.switchToHttp().getResponse();
