@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated design layer content and asset checks.
+
 - Clarified campaign list validation.
 
 - Separated first-success quota consumption.

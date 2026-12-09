@@ -90,18 +90,24 @@ function assertLayerMetadata(
     throw new BadRequestException('Invalid design layer');
 }
 
-/** Validate text content and asset requirements for a particular layer. */
-function validateLayerContent(
-  layer: Record<string, unknown> & { type: string },
+/** Check that text layers contain a bounded text value. */
+function validateLayerText(
+  type: string,
   properties: Record<string, unknown>,
 ): void {
   if (
-    layer.type === 'TEXT' &&
+    type === 'TEXT' &&
     (typeof properties.text !== 'string' ||
       !properties.text ||
       properties.text.length > 10000)
   )
     throw new BadRequestException('Invalid text layer');
+}
+
+/** Validate optional asset IDs and require them for image layers. */
+function validateLayerAsset(
+  layer: Record<string, unknown> & { type: string },
+): void {
   if (
     layer.assetId !== undefined &&
     layer.assetId !== null &&
@@ -113,6 +119,15 @@ function validateLayerContent(
     typeof layer.assetId !== 'string'
   )
     throw new BadRequestException('Image layer requires an asset');
+}
+
+/** Validate text content and asset requirements for a particular layer. */
+function validateLayerContent(
+  layer: Record<string, unknown> & { type: string },
+  properties: Record<string, unknown>,
+): void {
+  validateLayerText(layer.type, properties);
+  validateLayerAsset(layer);
 }
 
 /** Validate one editable layer and keep its identifier and order unique. */
