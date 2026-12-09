@@ -22,6 +22,22 @@ type GenerationRow = {
   startedAt: Date | null;
   completedAt: Date | null;
 };
+
+/** Choose the generation status without cancelling a job that is finishing. */
+function cancellationStatus(
+  jobStatus: string,
+): 'CANCELLED' | 'CANCELLATION_REQUESTED' {
+  if (['SUCCEEDED', 'FAILED'].includes(jobStatus))
+    throw new ConflictException('Generation is already finishing');
+  if (
+    !['PENDING', 'RUNNING', 'CANCEL_REQUESTED', 'CANCELLED'].includes(jobStatus)
+  )
+    throw new ConflictException('Generation job is unavailable');
+  return jobStatus === 'PENDING' || jobStatus === 'CANCELLED'
+    ? 'CANCELLED'
+    : 'CANCELLATION_REQUESTED';
+}
+
 @Injectable()
 export class GenerationsService {
   constructor(
@@ -95,18 +111,7 @@ export class GenerationsService {
       if (['COMPLETED', 'FAILED', 'CANCELLED'].includes(current.status))
         return this.map(current);
       if (!job) throw new ConflictException('Generation job is unavailable');
-      if (['SUCCEEDED', 'FAILED'].includes(job.status))
-        throw new ConflictException('Generation is already finishing');
-      const status =
-        job.status === 'PENDING' || job.status === 'CANCELLED'
-          ? 'CANCELLED'
-          : 'CANCELLATION_REQUESTED';
-      if (
-        !['PENDING', 'RUNNING', 'CANCEL_REQUESTED', 'CANCELLED'].includes(
-          job.status,
-        )
-      )
-        throw new ConflictException('Generation job is unavailable');
+      const status = cancellationStatus(job.status);
       if (job.status === 'PENDING' || job.status === 'RUNNING')
         await this.repository.cancelJob(
           tx,

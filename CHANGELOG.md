@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified generation cancellation status decisions.
+
 - Reused campaign platform and date checks when saving and approving plans.
 
 - Separated first-success billing period calculation from input validation.
