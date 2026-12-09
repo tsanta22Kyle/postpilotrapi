@@ -37,6 +37,46 @@ const scopes = [
 ];
 const validId = (id: string) => /^\d{1,64}$/.test(id);
 
+/** Return the next Page cursor and reject malformed or repeating pagination. */
+function nextPageCursor(
+  paging: unknown,
+  previous?: string,
+): string | undefined {
+  const page = paging as
+    { next?: unknown; cursors?: { after?: unknown } } | undefined;
+  if (!page?.next) return undefined;
+  const next = page.cursors?.after;
+  if (
+    typeof next !== 'string' ||
+    !next ||
+    next.length > 2048 ||
+    next === previous
+  )
+    throw new InstagramFailure('REJECTED');
+  return next;
+}
+
+/** Confirm the selected Page still grants content access to its Instagram account. */
+function selectedInstagramId(
+  page: Record<string, unknown>,
+  pageId: string,
+): string {
+  const account = page.instagram_business_account as
+    { id?: unknown } | undefined;
+  if (
+    page.id !== pageId ||
+    !Array.isArray(page.tasks) ||
+    !page.tasks.some(
+      (task: unknown) => task === 'MANAGE' || task === 'CREATE_CONTENT',
+    ) ||
+    !account ||
+    typeof account.id !== 'string' ||
+    !validId(account.id)
+  )
+    throw new InstagramFailure('UNAUTHORIZED');
+  return account.id;
+}
+
 /** Isolated adapter: callers must persist container IDs before attempting publication. */
 export class InstagramAdapter implements SocialProvider {
   constructor(
@@ -159,17 +199,8 @@ export class InstagramAdapter implements SocialProvider {
           result.push(page);
         }
       }
-      const paging = page.paging as
-        { next?: unknown; cursors?: { after?: unknown } } | undefined;
-      if (!paging?.next) return result;
-      const cursor = paging.cursors?.after;
-      if (
-        typeof cursor !== 'string' ||
-        !cursor ||
-        cursor.length > 2048 ||
-        cursor === after
-      )
-        throw new InstagramFailure('REJECTED');
+      const cursor = nextPageCursor(page.paging, after);
+      if (!cursor) return result;
       after = cursor;
     }
     throw new InstagramFailure('REJECTED');
@@ -194,21 +225,9 @@ export class InstagramAdapter implements SocialProvider {
       `${pageId}?fields=id,name,tasks,instagram_business_account`,
       token,
     );
-    const account = page.instagram_business_account as
-      { id?: unknown } | undefined;
-    if (
-      page.id !== pageId ||
-      !Array.isArray(page.tasks) ||
-      !page.tasks.some(
-        (task: unknown) => task === 'MANAGE' || task === 'CREATE_CONTENT',
-      ) ||
-      !account ||
-      typeof account.id !== 'string' ||
-      !validId(account.id)
-    )
-      throw new InstagramFailure('UNAUTHORIZED');
+    const accountId = selectedInstagramId(page, pageId);
     return {
-      providerAccountId: account.id,
+      providerAccountId: accountId,
       displayName: selected.name,
       accessToken: token,
       permissions: current,

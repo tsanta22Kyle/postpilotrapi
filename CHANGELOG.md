@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified Instagram Page selection and pagination.
+
 - Clarified Facebook Page selection and pagination.
 
 - Separated TikTok publication and token validation.
