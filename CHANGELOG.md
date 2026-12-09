@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Isolated validation of OAuth provider tokens and expiry before persistence.
+
 - Separated queue job envelope validation from lease and handler execution.
 
 - Separated brand kit color and font validation into named functions.

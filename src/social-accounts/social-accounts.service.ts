@@ -37,6 +37,23 @@ type StartInput = {
 };
 type CallbackInput = { state: unknown; code?: unknown; error?: unknown };
 const statePattern = /^[A-Za-z0-9_-]{43}$/;
+/** Check token values and expiry before storing a provider identity. */
+function hasValidProviderTokens(value: ProviderIdentity): boolean {
+  return (
+    typeof value.accessToken === 'string' &&
+    value.accessToken.length > 0 &&
+    value.accessToken.length <= 16384 &&
+    (value.refreshToken == null ||
+      (typeof value.refreshToken === 'string' &&
+        value.refreshToken.length > 0 &&
+        value.refreshToken.length <= 16384)) &&
+    (value.expiresAt == null ||
+      (value.expiresAt instanceof Date &&
+        Number.isFinite(value.expiresAt.getTime())))
+  );
+}
+
+/** Validate provider data before it is encrypted and persisted. */
 function providerIdentity(value: ProviderIdentity): ProviderIdentity {
   if (
     !value ||
@@ -46,16 +63,7 @@ function providerIdentity(value: ProviderIdentity): ProviderIdentity {
     typeof value.displayName !== 'string' ||
     !value.displayName ||
     value.displayName.length > 200 ||
-    typeof value.accessToken !== 'string' ||
-    !value.accessToken ||
-    value.accessToken.length > 16384 ||
-    (value.refreshToken != null &&
-      (typeof value.refreshToken !== 'string' ||
-        !value.refreshToken ||
-        value.refreshToken.length > 16384)) ||
-    (value.expiresAt != null &&
-      (!(value.expiresAt instanceof Date) ||
-        !Number.isFinite(value.expiresAt.getTime()))) ||
+    !hasValidProviderTokens(value) ||
     !Array.isArray(value.permissions) ||
     value.permissions.length > 100 ||
     value.permissions.some(
