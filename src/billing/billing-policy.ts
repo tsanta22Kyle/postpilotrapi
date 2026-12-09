@@ -183,6 +183,23 @@ function validateConsistentConsumption(
     throw new Error('Conflicting consumption records');
 }
 
+/** Compute the calendar month in the user timezone at first success. */
+function successPeriod(succeededAt: Date, timeZone: string): string {
+  const formatter = new Intl.DateTimeFormat('en-US-u-ca-iso8601-nu-latn', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+  });
+  const parts = formatter.formatToParts(succeededAt);
+  const year = parts
+    .find((part) => part.type === 'year')
+    ?.value?.padStart(4, '0');
+  const month = parts.find((part) => part.type === 'month')?.value;
+  const period = `${year}-${month}`;
+  if (!PERIOD.test(period)) throw new Error();
+  return period;
+}
+
 /** Called for the first successful delivery only; the caller must persist the result immutably and atomically once per post. */
 export function freezeFirstSuccess(
   postId: string,
@@ -196,18 +213,7 @@ export function freezeFirstSuccess(
   if (typeof timeZone !== 'string' || !timeZone || timeZone !== timeZone.trim())
     throw new Error('Invalid user time zone');
   try {
-    const formatter = new Intl.DateTimeFormat('en-US-u-ca-iso8601-nu-latn', {
-      timeZone,
-      year: 'numeric',
-      month: '2-digit',
-    });
-    const parts = formatter.formatToParts(succeededAt);
-    const year = parts
-      .find((part) => part.type === 'year')
-      ?.value?.padStart(4, '0');
-    const month = parts.find((part) => part.type === 'month')?.value;
-    const period = `${year}-${month}`;
-    if (!PERIOD.test(period)) throw new Error();
+    const period = successPeriod(succeededAt, timeZone);
     return { postId: postId.toLowerCase(), period, timeZone };
   } catch {
     throw new Error('Invalid user time zone or timestamp');

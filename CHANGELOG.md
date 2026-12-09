@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated first-success billing period calculation from input validation.
+
 - Separated preview layer property validation from geometry scaling.
 
 - Separated image variant creation from asset processing and persistence.
