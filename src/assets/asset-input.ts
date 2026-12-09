@@ -7,6 +7,38 @@ export interface AssetUploadInput {
   type: SupportedAssetType;
   sizeBytes: number;
 }
+/** Check that an upload name is a single, printable file name. */
+function isValidFilename(filename: unknown): filename is string {
+  return (
+    typeof filename === 'string' &&
+    filename.length >= 1 &&
+    filename.length <= 255 &&
+    !/[/\\]/.test(filename) &&
+    filename !== '.' &&
+    filename !== '..' &&
+    !filename
+      .split('')
+      .some(
+        (character) =>
+          character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
+      )
+  );
+}
+
+/** Restrict uploads to the supported image formats and size limit. */
+function hasSupportedAssetProperties(data: Record<string, unknown>): boolean {
+  return (
+    typeof data.type === 'string' &&
+    ['IMAGE', 'LOGO', 'ILLUSTRATION'].includes(data.type) &&
+    typeof data.mimeType === 'string' &&
+    ['image/png', 'image/jpeg', 'image/webp'].includes(data.mimeType) &&
+    Number.isSafeInteger(data.sizeBytes) &&
+    (data.sizeBytes as number) >= 1 &&
+    (data.sizeBytes as number) <= MAX_ASSET_BYTES
+  );
+}
+
+/** Validate an upload request before issuing storage credentials. */
 export function parseAssetUpload(input: unknown): AssetUploadInput {
   if (!input || typeof input !== 'object' || Array.isArray(input))
     throw new BadRequestException('Invalid asset upload');
@@ -15,22 +47,8 @@ export function parseAssetUpload(input: unknown): AssetUploadInput {
     Object.keys(data).some(
       (key) => !['filename', 'mimeType', 'type', 'sizeBytes'].includes(key),
     ) ||
-    typeof data.filename !== 'string' ||
-    data.filename.length < 1 ||
-    data.filename.length > 255 ||
-    /[/\\]/.test(data.filename) ||
-    data.filename === '.' ||
-    data.filename === '..' ||
-    data.filename
-      .split('')
-      .some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) ||
-    typeof data.type !== 'string' ||
-    !['IMAGE', 'LOGO', 'ILLUSTRATION'].includes(data.type) ||
-    typeof data.mimeType !== 'string' ||
-    !['image/png', 'image/jpeg', 'image/webp'].includes(data.mimeType) ||
-    !Number.isSafeInteger(data.sizeBytes) ||
-    (data.sizeBytes as number) < 1 ||
-    (data.sizeBytes as number) > MAX_ASSET_BYTES
+    !isValidFilename(data.filename) ||
+    !hasSupportedAssetProperties(data)
   )
     throw new BadRequestException('Invalid or unsupported asset upload');
   const allowed =
