@@ -10,8 +10,8 @@ import type { AiAssetStore } from './ai-provider.js';
 import { createJsonSchemaValidator } from './json-schema-validator.js';
 import { OpenAiProvider } from './openai-provider.js';
 @Module({})
+// Nest dynamic modules use static registration methods. skipcq: JS-0327
 export class AiProvidersModule {
-  // skipcq: JS-0327
   static registerTextOnly(): DynamicModule {
     return {
       module: AiProvidersModule,

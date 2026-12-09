@@ -11,8 +11,8 @@ import { AssetsProcessor } from './assets.processor.js';
 import { AssetsCleanupRecovery } from './assets-cleanup-recovery.js';
 
 @Module({})
+// Nest dynamic modules use static registration methods. skipcq: JS-0327
 export class AssetsModule {
-  // skipcq: JS-0327
   static register(queueModule: DynamicModule): DynamicModule {
     return {
       module: AssetsModule,
