@@ -42,19 +42,21 @@ export class QueueExecution {
     @Inject(QUEUE_HANDLERS) private readonly handlers: readonly QueueHandler[],
   ) {}
 
+  /** Hide storage details when durable queue state cannot be accessed. */
+  private async withAvailableState<T>(operation: () => Promise<T>): Promise<T> {
+    try {
+      return await operation();
+    } catch {
+      throw new StateUnavailable();
+    }
+  }
+
   async execute(queue: QueueName, job: Job<QueuePayload>): Promise<void> {
     const jobId = getValidatedJobId(job);
     const token = randomUUID();
-    const state = async <T>(operation: () => Promise<T>): Promise<T> => {
-      try {
-        return await operation();
-      } catch {
-        throw new StateUnavailable();
-      }
-    };
     let claim;
     try {
-      claim = await state(() =>
+      claim = await this.withAvailableState(() =>
         this.store.claim(jobId, queue, token, LEASE_MS),
       );
     } catch {
@@ -74,7 +76,7 @@ export class QueueExecution {
       if (lost) throw new LeaseLost();
       let status;
       try {
-        status = await state(() =>
+        status = await this.withAvailableState(() =>
           this.store.checkpoint(jobId, token, fence, LEASE_MS),
         );
       } catch {
@@ -113,7 +115,7 @@ export class QueueExecution {
       );
       if (matches.length !== 1) {
         if (
-          !(await state(() =>
+          !(await this.withAvailableState(() =>
             this.store.fail(
               jobId,
               token,
@@ -140,7 +142,9 @@ export class QueueExecution {
       if (heartbeat) await heartbeat;
       if (
         lost ||
-        !(await state(() => this.store.complete(jobId, token, fence)))
+        !(await this.withAvailableState(() =>
+          this.store.complete(jobId, token, fence),
+        ))
       )
         throw new LeaseLost();
     } catch (error) {
@@ -157,7 +161,7 @@ export class QueueExecution {
       ) {
         let cancelled: boolean;
         try {
-          cancelled = await state(() =>
+          cancelled = await this.withAvailableState(() =>
             this.store.cancelClaim(jobId, token, fence),
           );
         } catch {
@@ -171,7 +175,7 @@ export class QueueExecution {
       const terminal = attemptNumber >= maxAttempts;
       let failed: boolean;
       try {
-        failed = await state(() =>
+        failed = await this.withAvailableState(() =>
           this.store.fail(jobId, token, fence, terminal, 'HANDLER_FAILED'),
         );
       } catch {

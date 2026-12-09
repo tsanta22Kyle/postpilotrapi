@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Named durable queue state access and its error boundary.
+
 - Named and documented publication date filter parsing.
 
 - Reused AI provider key validation in text-only and image module setup.
