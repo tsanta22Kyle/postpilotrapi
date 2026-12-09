@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated Instagram HTTP error classification from request execution.
+
 - Separated X token response validation from token requests.
 
 - Separated exact-key version collection from asset deletion.

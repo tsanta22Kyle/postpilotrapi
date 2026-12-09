@@ -214,6 +214,20 @@ export class InstagramAdapter implements SocialProvider {
       permissions: current,
     };
   }
+  /** Classify HTTP failures while preserving uncertain mutation outcomes. */
+  private validateResponse(response: Response, mutating: boolean): void {
+    if (response.status === 401 || response.status === 403)
+      throw new InstagramFailure('UNAUTHORIZED');
+    if (response.status === 429)
+      throw new InstagramFailure('RATE_LIMITED', true);
+    if (response.status >= 500)
+      throw new InstagramFailure(
+        mutating ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !mutating,
+      );
+    if (!response.ok) throw new InstagramFailure('REJECTED');
+  }
+
   private async request(
     path: string,
     token: string,
@@ -242,16 +256,7 @@ export class InstagramAdapter implements SocialProvider {
         !mutating,
       );
     }
-    if (response.status === 401 || response.status === 403)
-      throw new InstagramFailure('UNAUTHORIZED');
-    if (response.status === 429)
-      throw new InstagramFailure('RATE_LIMITED', true);
-    if (response.status >= 500)
-      throw new InstagramFailure(
-        mutating ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
-        !mutating,
-      );
-    if (!response.ok) throw new InstagramFailure('REJECTED');
+    this.validateResponse(response, mutating);
     try {
       const value: unknown = await response.json();
       if (!value || typeof value !== 'object' || Array.isArray(value))
