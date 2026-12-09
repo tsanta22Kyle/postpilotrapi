@@ -330,9 +330,22 @@ export class PinterestAdapter implements SocialProvider {
       bookmark: (result.bookmark as string | null | undefined) ?? null,
     };
   }
-  async publish(
+  /** Validate optional public text and destination link. */
+  private hasInvalidOptionalPublicationFields(
     input: PinterestPublication,
-  ): Promise<{ providerPostId: string; permalink: string }> {
+  ): boolean {
+    return (
+      (input.title !== undefined &&
+        (typeof input.title !== 'string' || input.title.length > 100)) ||
+      (input.link !== undefined &&
+        (typeof input.link !== 'string' ||
+          input.link.length > 8192 ||
+          !validHttps(input.link)))
+    );
+  }
+
+  /** Check the selected board, image and optional link before publication. */
+  private validatePublication(input: PinterestPublication): void {
     if (
       !input ||
       typeof input.boardId !== 'string' ||
@@ -342,14 +355,15 @@ export class PinterestAdapter implements SocialProvider {
       !validHttps(input.imageUrl) ||
       typeof input.description !== 'string' ||
       input.description.length > 500 ||
-      (input.title !== undefined &&
-        (typeof input.title !== 'string' || input.title.length > 100)) ||
-      (input.link !== undefined &&
-        (typeof input.link !== 'string' ||
-          input.link.length > 8192 ||
-          !validHttps(input.link)))
+      this.hasInvalidOptionalPublicationFields(input)
     )
       throw new PinterestFailure('INVALID_INPUT', false);
+  }
+
+  async publish(
+    input: PinterestPublication,
+  ): Promise<{ providerPostId: string; permalink: string }> {
+    this.validatePublication(input);
     const headers = accessHeader(input.accessToken);
     const board = await this.request(
       `${API}/boards/${encodeURIComponent(input.boardId)}`,

@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated Pinterest publication input validation from provider calls.
+
 - Clarified required and optional planning text validation.
 
 - Separated individual planning item validation from document parsing.
