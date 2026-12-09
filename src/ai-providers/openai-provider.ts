@@ -61,11 +61,8 @@ function usage(input: unknown): Usage | undefined {
     out.outputTokens = value.output_tokens as number;
   return Object.keys(out).length ? out : undefined;
 }
-/** Check text request limits and prepare the output schema before calling OpenAI. */
-function validateTextRequest(
-  input: TextRequest,
-  validate: OutputValidator,
-): void {
+/** Reject prompts and schemas that exceed the request byte budget. */
+function validateTextInputSize(input: TextRequest): void {
   if (input.maxInputBytes !== undefined) {
     if (
       !Number.isSafeInteger(input.maxInputBytes) ||
@@ -84,6 +81,14 @@ function validateTextRequest(
       throw new ProviderFailure('REJECTED');
     }
   }
+}
+
+/** Check text request limits and prepare the output schema before calling OpenAI. */
+function validateTextRequest(
+  input: TextRequest,
+  validate: OutputValidator,
+): void {
+  validateTextInputSize(input);
   if (
     input.maxOutputTokens !== undefined &&
     (!Number.isSafeInteger(input.maxOutputTokens) ||
