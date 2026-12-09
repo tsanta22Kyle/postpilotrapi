@@ -73,6 +73,27 @@ function validatePlanningText(value: Record<string, unknown>): void {
       throw new BadRequestException(`Invalid ${key}`);
 }
 
+/** Validate platform, optional content type and identifier uniqueness. */
+function validatePlanningDestination(
+  value: Record<string, unknown>,
+  ids: Set<string>,
+): asserts value is Record<string, unknown> & { platform: string } {
+  if (typeof value.platform !== 'string' || !platforms.includes(value.platform))
+    throw new BadRequestException('Invalid platform');
+  if (
+    value.contentType !== undefined &&
+    (typeof value.contentType !== 'string' ||
+      !contentTypes.includes(value.contentType))
+  )
+    throw new BadRequestException('Invalid content type');
+  if (
+    value.id !== undefined &&
+    (typeof value.id !== 'string' || !isUuid(value.id) || ids.has(value.id))
+  )
+    throw new BadRequestException('Invalid planning item ID');
+  if (typeof value.id === 'string') ids.add(value.id);
+}
+
 /** Validate a planning item and reject duplicate identifiers. */
 function parsePlanningItem(raw: unknown, ids: Set<string>): PlannedItemInput {
   const value = object(raw);
@@ -93,20 +114,7 @@ function parsePlanningItem(raw: unknown, ids: Set<string>): PlannedItemInput {
   )
     throw new BadRequestException('Invalid planning item');
   validatePlanningText(value);
-  if (typeof value.platform !== 'string' || !platforms.includes(value.platform))
-    throw new BadRequestException('Invalid platform');
-  if (
-    value.contentType !== undefined &&
-    (typeof value.contentType !== 'string' ||
-      !contentTypes.includes(value.contentType))
-  )
-    throw new BadRequestException('Invalid content type');
-  if (
-    value.id !== undefined &&
-    (typeof value.id !== 'string' || !isUuid(value.id) || ids.has(value.id))
-  )
-    throw new BadRequestException('Invalid planning item ID');
-  if (typeof value.id === 'string') ids.add(value.id);
+  validatePlanningDestination(value, ids);
   return {
     ...(value.id === undefined ? {} : { id: value.id as string }),
     topic: value.topic as string,
