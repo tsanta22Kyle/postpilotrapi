@@ -7,6 +7,17 @@ import { BrandsRepository, type Transaction } from './brands.repository.js';
 import { isUuid, type BrandInput } from './brand-input.js';
 export type { Transaction } from './brands.repository.js';
 
+type BrandRecord = {
+  id: string;
+  name: string;
+  description: string | null;
+  websiteUrl: string | null;
+  industry: string | null;
+  defaultLanguage: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 @Injectable()
 export class BrandsService {
   constructor(private readonly repository: BrandsRepository) {}
@@ -45,19 +56,8 @@ export class BrandsService {
       return operation(tx, brand);
     });
   }
-  private map(
-    brand: {
-      id: string;
-      name: string;
-      description: string | null;
-      websiteUrl: string | null;
-      industry: string | null;
-      defaultLanguage: string;
-      createdAt: Date;
-      updatedAt: Date;
-    },
-    role?: string,
-  ) {
+  /** Map a persistence record to the public brand representation. */
+  private map(brand: BrandRecord, role?: string) {
     return {
       id: brand.id,
       name: brand.name,
@@ -68,6 +68,23 @@ export class BrandsService {
       createdAt: brand.createdAt,
       updatedAt: brand.updatedAt,
       ...(role ? { role } : {}),
+    };
+  }
+
+  /** Build pagination metadata and attach the user's role to each brand. */
+  private mapPage(
+    brands: BrandRecord[],
+    roles: ReadonlyMap<string, string>,
+    limit: number,
+  ) {
+    const hasMore = brands.length > limit;
+    const page = brands.slice(0, limit);
+    return {
+      data: page.map((brand) => this.map(brand, roles.get(brand.id))),
+      page: {
+        hasMore,
+        nextCursor: hasMore ? (page.at(-1)?.id ?? null) : null,
+      },
     };
   }
   // Preserve rejected-promise behavior for synchronous failures. skipcq: JS-0116
@@ -87,7 +104,9 @@ export class BrandsService {
     return this.repository.transaction(async (tx) => {
       const user = await this.actor(tx, subject);
       const memberships = await this.repository.listMemberships(tx, user.id);
-      const roles = new Map(memberships.map((m) => [m.brandId, m.role]));
+      const roles = new Map(
+        memberships.map((membership) => [membership.brandId, membership.role]),
+      );
       if (user.role !== 'ADMIN' && !roles.size)
         return { data: [], page: { hasMore: false, nextCursor: null } };
       const brands = await this.repository.listBrands(
@@ -96,15 +115,7 @@ export class BrandsService {
         cursor,
         limit,
       );
-      const hasMore = brands.length > limit;
-      const page = brands.slice(0, limit);
-      return {
-        data: page.map((brand) => this.map(brand, roles.get(brand.id))),
-        page: {
-          hasMore,
-          nextCursor: hasMore ? (page.at(-1)?.id ?? null) : null,
-        },
-      };
+      return this.mapPage(brands, roles, limit);
     });
   }
   // Preserve rejected-promise behavior for synchronous failures. skipcq: JS-0116

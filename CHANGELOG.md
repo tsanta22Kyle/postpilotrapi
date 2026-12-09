@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified brand pagination and role mapping.
+
 - Separated quota isolation and consumed post checks.
 
 - Clarified asset identifiers, derivatives and missing object handling.
