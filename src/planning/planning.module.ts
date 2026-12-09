@@ -10,4 +10,4 @@ import { PlanningRepository } from './planning.repository.js';
   providers: [PlanningService, PlanningRepository],
   exports: [PlanningService],
 })
-export class PlanningModule {}
+export class PlanningModule {} // skipcq: JS-0327

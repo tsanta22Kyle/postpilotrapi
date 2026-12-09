@@ -15,4 +15,4 @@ import { CoreModule } from '../core/core.module.js';
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
 })
-export class AuthModule {}
+export class AuthModule {} // skipcq: JS-0327

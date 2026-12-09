@@ -12,6 +12,7 @@ import { AssetsCleanupRecovery } from './assets-cleanup-recovery.js';
 
 @Module({})
 export class AssetsModule {
+  // skipcq: JS-0327
   static register(queueModule: DynamicModule): DynamicModule {
     return {
       module: AssetsModule,

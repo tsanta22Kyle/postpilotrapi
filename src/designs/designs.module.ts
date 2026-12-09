@@ -10,4 +10,4 @@ import { DesignsRepository } from './designs.repository.js';
   providers: [DesignsService, DesignsRepository],
   exports: [DesignsService],
 })
-export class DesignsModule {}
+export class DesignsModule {} // skipcq: JS-0327

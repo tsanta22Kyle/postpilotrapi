@@ -10,4 +10,4 @@ import { BrandKitRepository } from './brand-kit.repository.js';
   providers: [BrandKitService, BrandKitRepository],
   exports: [BrandKitService],
 })
-export class BrandKitModule {}
+export class BrandKitModule {} // skipcq: JS-0327

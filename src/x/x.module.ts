@@ -21,4 +21,4 @@ export class XRegistration implements OnModuleInit {
   }
 }
 @Module({ imports: [SocialAccountsModule], providers: [XRegistration] })
-export class XModule {}
+export class XModule {} // skipcq: JS-0327

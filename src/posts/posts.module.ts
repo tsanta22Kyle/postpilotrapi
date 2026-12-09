@@ -10,4 +10,4 @@ import { PostsRepository } from './posts.repository.js';
   providers: [PostsService, PostsRepository],
   exports: [PostsService],
 })
-export class PostsModule {}
+export class PostsModule {} // skipcq: JS-0327

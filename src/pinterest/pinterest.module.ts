@@ -26,4 +26,4 @@ export class PinterestRegistration implements OnModuleInit {
   controllers: [PinterestBoardsController],
   providers: [PinterestRegistration],
 })
-export class PinterestModule {}
+export class PinterestModule {} // skipcq: JS-0327

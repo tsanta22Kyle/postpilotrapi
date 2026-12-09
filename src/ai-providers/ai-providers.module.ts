@@ -11,6 +11,7 @@ import { createJsonSchemaValidator } from './json-schema-validator.js';
 import { OpenAiProvider } from './openai-provider.js';
 @Module({})
 export class AiProvidersModule {
+  // skipcq: JS-0327
   static registerTextOnly(): DynamicModule {
     return {
       module: AiProvidersModule,

@@ -22,4 +22,4 @@ export class LinkedInRegistration implements OnModuleInit {
   }
 }
 @Module({ imports: [SocialAccountsModule], providers: [LinkedInRegistration] })
-export class LinkedInModule {}
+export class LinkedInModule {} // skipcq: JS-0327

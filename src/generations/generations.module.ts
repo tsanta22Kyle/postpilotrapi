@@ -9,4 +9,4 @@ import { GenerationsRepository } from './generations.repository.js';
   controllers: [GenerationsController],
   providers: [GenerationsService, GenerationsRepository],
 })
-export class GenerationsModule {}
+export class GenerationsModule {} // skipcq: JS-0327

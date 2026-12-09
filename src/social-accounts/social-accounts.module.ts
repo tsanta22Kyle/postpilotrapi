@@ -16,4 +16,4 @@ import { SocialProviderRegistry } from './social-provider.js';
   ],
   exports: [SocialProviderRegistry, SocialAccountsService],
 })
-export class SocialAccountsModule {}
+export class SocialAccountsModule {} // skipcq: JS-0327

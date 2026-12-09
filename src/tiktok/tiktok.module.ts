@@ -29,4 +29,4 @@ export class TikTokRegistration implements OnModuleInit {
   controllers: [TikTokCreatorController],
   providers: [TikTokRegistration],
 })
-export class TikTokModule {}
+export class TikTokModule {} // skipcq: JS-0327

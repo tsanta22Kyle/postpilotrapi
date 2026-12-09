@@ -10,4 +10,4 @@ import { CampaignsRepository } from './campaigns.repository.js';
   providers: [CampaignsService, CampaignsRepository],
   exports: [CampaignsService],
 })
-export class CampaignsModule {}
+export class CampaignsModule {} // skipcq: JS-0327

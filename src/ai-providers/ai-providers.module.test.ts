@@ -21,7 +21,7 @@ const ASSETS = Symbol('assets');
   ],
   exports: [ASSETS],
 })
-class TestAssetsModule {}
+class TestAssetsModule {} // skipcq: JS-0327
 describe('AI providers module', () => {
   it('creates provider only with explicit assets and configuration, without network calls', async () => {
     const module = await Test.createTestingModule({

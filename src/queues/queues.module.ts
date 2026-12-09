@@ -21,6 +21,7 @@ import {
 /** Supply a QUEUE_STORE provider backed by PostgreSQL before importing. */
 @Module({})
 export class QueuesModule {
+  // skipcq: JS-0327
   static register(
     store: Provider,
     imports: NonNullable<ModuleMetadata['imports']> = [],

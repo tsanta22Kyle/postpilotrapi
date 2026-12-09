@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SocialProviderRegistry } from '../social-accounts/social-provider.js';
 import { PinterestRegistration } from './pinterest.module.js';
 vi.mock('../social-accounts/social-accounts.module.js', () => ({
-  SocialAccountsModule: class {},
+  SocialAccountsModule: class {}, // skipcq: JS-0327
 }));
 
 describe('Pinterest provider registration', () => {

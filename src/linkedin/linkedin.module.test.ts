@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LinkedInRegistration } from './linkedin.module.js';
 vi.mock('../social-accounts/social-accounts.module.js', () => ({
-  SocialAccountsModule: class {},
+  SocialAccountsModule: class {}, // skipcq: JS-0327
 }));
 
 describe('LinkedIn registration', () => {

@@ -58,4 +58,4 @@ export class PublicationsController {
   controllers: [PublicationsController],
   providers: [PublicationsService, PublicationsRepository],
 })
-export class PublicationsModule {}
+export class PublicationsModule {} // skipcq: JS-0327

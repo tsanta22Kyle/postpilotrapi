@@ -9,4 +9,4 @@ import { BrandContextRepository } from './brand-context.repository.js';
   providers: [BrandContextService, BrandContextRepository],
   exports: [BrandContextService],
 })
-export class BrandContextModule {}
+export class BrandContextModule {} // skipcq: JS-0327
