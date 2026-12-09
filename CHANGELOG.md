@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented pinterest responsibilities and behavior.
+
 - Documented linkedin responsibilities and behavior.
 
 - Documented instagram responsibilities and behavior.

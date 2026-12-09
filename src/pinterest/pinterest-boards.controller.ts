@@ -44,12 +44,14 @@ function parseBoardPagination(
   };
 }
 
+/** Expose board discovery for an authorized Pinterest account. */
 @Controller('social-accounts/:socialAccountId/pinterest-boards')
 export class PinterestBoardsController {
   constructor(
     private readonly accounts: SocialAccountsService,
     private readonly providers: SocialProviderRegistry,
   ) {}
+  /** List the connected account boards using bounded pagination. */
   @Get()
   // Keep validation errors as promise rejections. skipcq: JS-0116
   async list(

@@ -5,6 +5,7 @@ import { SocialProviderRegistry } from '../social-accounts/social-provider.js';
 import { PinterestAdapter } from './pinterest-adapter.js';
 import { PinterestBoardsController } from './pinterest-boards.controller.js';
 
+/** Register the Pinterest adapter when this module is initialized. */
 @Injectable()
 export class PinterestRegistration implements OnModuleInit {
   constructor(

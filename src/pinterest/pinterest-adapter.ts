@@ -10,6 +10,7 @@ export type PinterestFailureCode =
   | 'REJECTED'
   | 'UNAVAILABLE'
   | 'UNKNOWN_OUTCOME';
+/** Classify Pinterest failures without exposing provider response details. */
 export class PinterestFailure extends Error {
   constructor(
     readonly code: PinterestFailureCode,
@@ -248,6 +249,7 @@ export class PinterestAdapter implements SocialProvider {
     )
       throw new Error('Invalid Pinterest configuration');
   }
+  /** Build the Pinterest authorization URL after validating state and callback. */
   // Preserve asynchronous rejection for provider input errors. skipcq: JS-0116
   async authorizationUrl(input: {
     state: string;
@@ -285,6 +287,7 @@ export class PinterestAdapter implements SocialProvider {
     throw new PinterestFailure('REJECTED', false);
   }
 
+  /** Send a Pinterest request and retain unknown outcomes for operations with effects. */
   private async request(
     url: string,
     options: RequestInit,
@@ -316,6 +319,7 @@ export class PinterestAdapter implements SocialProvider {
       );
     }
   }
+  /** Exchange or refresh credentials and validate the returned token. */
   private async token(body: URLSearchParams): Promise<{
     accessToken: string;
     refreshToken?: string;
@@ -349,6 +353,7 @@ export class PinterestAdapter implements SocialProvider {
       permissions,
     };
   }
+  /** Exchange the authorization code and retrieve the Pinterest account. */
   async exchange(input: {
     code: string;
     codeVerifier: string;
@@ -378,6 +383,7 @@ export class PinterestAdapter implements SocialProvider {
       ...token,
     };
   }
+  /** Refresh a Pinterest access token using a validated refresh token. */
   // Preserve asynchronous rejection for provider input errors. skipcq: JS-0116
   async refresh(refreshToken: string) {
     if (
@@ -394,6 +400,7 @@ export class PinterestAdapter implements SocialProvider {
       }),
     );
   }
+  /** List boards available to the connected account using bounded pagination. */
   async listBoards(
     accessToken: string,
     options: { pageSize?: number; bookmark?: string },
@@ -437,6 +444,7 @@ export class PinterestAdapter implements SocialProvider {
       throw new PinterestFailure('INVALID_INPUT', false);
   }
 
+  /** Publish an image to the selected board and return the resulting Pin. */
   async publish(
     input: PinterestPublication,
   ): Promise<{ providerPostId: string; permalink: string }> {
