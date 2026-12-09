@@ -10,6 +10,7 @@ describe('design HTTP behavior', () => {
     const get = vi.fn().mockResolvedValue({ version: 1 });
     const save = vi
       .fn()
+      // Match the asynchronous dependency contract. skipcq: JS-0116
       .mockImplementation(async (_subject, _postId, version) => {
         if (version !== 1) throw new PreconditionFailedException();
         return { version: 2 };
