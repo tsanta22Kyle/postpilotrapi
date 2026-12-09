@@ -61,6 +61,7 @@ const privacy = [
 function string(value: unknown, max = 8192): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= max;
 }
+/** Accept HTTPS callback URLs without credentials, query or fragment. */
 function callback(value: string): boolean {
   try {
     const parsedUrl = new URL(value);
@@ -79,6 +80,31 @@ function auth(token: string) {
   if (!string(token) || /\s/.test(token))
     throw new TikTokFailure('INVALID_INPUT', false);
   return { Authorization: `Bearer ${token}` };
+}
+
+/** Ignore optional avatars unless they are credential-free HTTPS URLs. */
+function safeAvatarUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol === 'https:' && !parsed.username && !parsed.password)
+      return parsed.toString();
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+/** TikTok accepts photos whose two pixel dimensions fit its size limit. */
+function hasValidPhotoDimensions(width: number, height: number): boolean {
+  return (
+    Number.isInteger(width) &&
+    Number.isInteger(height) &&
+    width > 0 &&
+    height > 0 &&
+    width <= 1080 &&
+    height <= 1080
+  );
 }
 
 /** Verify the fields needed to use a newly issued OAuth token. */
@@ -100,6 +126,27 @@ function assertTokenResponse(
     (result.refresh_token !== undefined && !string(result.refresh_token))
   )
     throw new TikTokFailure('UNKNOWN_OUTCOME', false);
+}
+
+/** Validate TikTok creator capabilities before offering publication choices. */
+function parseCreatorInfo(data: Record<string, unknown>) {
+  if (
+    !string(data.creator_username, 255) ||
+    !string(data.creator_nickname, 255) ||
+    typeof data.comment_disabled !== 'boolean' ||
+    !Array.isArray(data.privacy_level_options) ||
+    !data.privacy_level_options.length ||
+    data.privacy_level_options.some(
+      (v: unknown) => typeof v !== 'string' || !privacy.includes(v),
+    )
+  )
+    throw new TikTokFailure('UNAVAILABLE', false);
+  return {
+    username: data.creator_username,
+    nickname: data.creator_nickname,
+    privacyOptions: data.privacy_level_options as Privacy[],
+    commentDisabled: data.comment_disabled,
+  };
 }
 
 export class TikTokAdapter implements SocialProvider {
@@ -264,20 +311,7 @@ export class TikTokAdapter implements SocialProvider {
       !string(user.display_name, 255)
     )
       throw new TikTokFailure('UNAVAILABLE', false);
-    let avatarUrl: string | undefined;
-    if (typeof user.avatar_url === 'string') {
-      try {
-        const parsedUrl = new URL(user.avatar_url);
-        if (
-          parsedUrl.protocol === 'https:' &&
-          !parsedUrl.username &&
-          !parsedUrl.password
-        )
-          avatarUrl = parsedUrl.toString();
-      } catch {
-        avatarUrl = undefined;
-      }
-    }
+    const avatarUrl = safeAvatarUrl(user.avatar_url);
     return {
       providerAccountId: token.openId,
       displayName: user.display_name,
@@ -309,29 +343,14 @@ export class TikTokAdapter implements SocialProvider {
       },
       false,
     );
-    if (
-      !string(data.creator_username, 255) ||
-      !string(data.creator_nickname, 255) ||
-      typeof data.comment_disabled !== 'boolean' ||
-      !Array.isArray(data.privacy_level_options) ||
-      !data.privacy_level_options.length ||
-      data.privacy_level_options.some(
-        (v: unknown) => typeof v !== 'string' || !privacy.includes(v),
-      )
-    )
-      throw new TikTokFailure('UNAVAILABLE', false);
-    return {
-      username: data.creator_username,
-      nickname: data.creator_nickname,
-      privacyOptions: data.privacy_level_options as Privacy[],
-      commentDisabled: data.comment_disabled,
-    };
+    return parseCreatorInfo(data);
   }
+  /** Restrict media URLs to the verified prefix without encoded path escapes. */
   private mediaUrl(value: string): boolean {
     try {
-      if (!string(value) || /%(?:2f|5c|25)/i.test(new URL(value).pathname))
-        return false;
+      if (!string(value)) return false;
       const parsedUrl = new URL(value);
+      if (/%(?:2f|5c|25)/i.test(parsedUrl.pathname)) return false;
       return (
         parsedUrl.protocol === 'https:' &&
         !parsedUrl.username &&
@@ -353,12 +372,7 @@ export class TikTokAdapter implements SocialProvider {
       !Number.isSafeInteger(photo.sizeBytes) ||
       photo.sizeBytes <= 0 ||
       photo.sizeBytes > 20000000 ||
-      !Number.isInteger(photo.width) ||
-      !Number.isInteger(photo.height) ||
-      photo.width <= 0 ||
-      photo.height <= 0 ||
-      photo.width > 1080 ||
-      photo.height > 1080
+      !hasValidPhotoDimensions(photo.width, photo.height)
     );
   }
 

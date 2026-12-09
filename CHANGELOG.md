@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified TikTok creator, media and profile validation.
+
 - Clarified OAuth selection and connected account checks.
 
 - Separated Facebook Page selection input validation.
