@@ -41,9 +41,9 @@ const input = {
 };
 describe('TikTok adapter', () => {
   it('uses web authorization and state', async () => {
-    const a = new TikTokAdapter(config);
+    const adapter = new TikTokAdapter(config);
     const url = new URL(
-      await a.authorizationUrl({
+      await adapter.authorizationUrl({
         state: 'state',
         codeChallenge: 'ignored',
         callbackUrl: 'https://app.example.com/callback',
@@ -54,7 +54,7 @@ describe('TikTok adapter', () => {
     expect(url.searchParams.has('code_challenge')).toBe(false);
   });
   it('exchanges code and checks identity', async () => {
-    const f = vi
+    const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
         new Response(
@@ -70,38 +70,40 @@ describe('TikTok adapter', () => {
       .mockResolvedValueOnce(
         reply({ user: { open_id: 'id', display_name: 'Alice' } }),
       );
-    const a = new TikTokAdapter(config, f);
-    const result = await a.exchange({
+    const adapter = new TikTokAdapter(config, fetchMock);
+    const result = await adapter.exchange({
       code: 'code',
       codeVerifier: 'ignored',
       callbackUrl: 'https://app.example.com/callback',
     });
     expect(result.providerAccountId).toBe('id');
-    expect(String(f.mock.calls[0][1].body)).not.toContain('code_verifier');
+    expect(String(fetchMock.mock.calls[0][1].body)).not.toContain(
+      'code_verifier',
+    );
   });
   it('posts the explicitly confirmed photo and returns a pending publication', async () => {
-    const f = vi
+    const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(reply(creator))
       .mockResolvedValueOnce(reply({ publish_id: 'pub' }));
-    const a = new TikTokAdapter(config, f);
-    expect(await a.publishPhoto(input)).toEqual({
+    const adapter = new TikTokAdapter(config, fetchMock);
+    expect(await adapter.publishPhoto(input)).toEqual({
       publishId: 'pub',
       status: 'PROCESSING',
     });
-    const body = JSON.parse(f.mock.calls[1][1].body);
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body);
     expect(body.post_info.privacy_level).toBe('SELF_ONLY');
     expect(body.post_info.disable_comment).toBe(false);
     expect(body.source_info.photo_images).toEqual([input.photos[0].url]);
   });
   it('rejects unsafe media and absent consent before requests', async () => {
-    const f = vi.fn();
-    const a = new TikTokAdapter(config, f);
+    const fetchMock = vi.fn();
+    const adapter = new TikTokAdapter(config, fetchMock);
     await expect(
-      a.publishPhoto({ ...input, consentConfirmed: false as true }),
+      adapter.publishPhoto({ ...input, consentConfirmed: false as true }),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     await expect(
-      a.publishPhoto({
+      adapter.publishPhoto({
         ...input,
         photos: [
           {
@@ -111,31 +113,33 @@ describe('TikTok adapter', () => {
         ],
       }),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
-    expect(f).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
   it('rejects changed creator settings', async () => {
-    const f = vi
+    const fetchMock = vi
       .fn()
       .mockResolvedValue(reply({ ...creator, comment_disabled: true }));
     await expect(
-      new TikTokAdapter(config, f).publishPhoto(input),
+      new TikTokAdapter(config, fetchMock).publishPhoto(input),
     ).rejects.toMatchObject({ code: 'REJECTED' });
-    expect(f).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
   it('does not retry an uncertain publication', async () => {
-    const f = vi
+    const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(reply(creator))
       .mockRejectedValueOnce(new Error('secret'));
     await expect(
-      new TikTokAdapter(config, f).publishPhoto(input),
+      new TikTokAdapter(config, fetchMock).publishPhoto(input),
     ).rejects.toMatchObject({ code: 'UNKNOWN_OUTCOME', retryable: false });
   });
   it('reads status without claiming publication prematurely', async () => {
-    const f = vi
+    const fetchMock = vi
       .fn()
       .mockResolvedValue(reply({ status: 'PROCESSING_DOWNLOAD' }));
-    expect(await new TikTokAdapter(config, f).status('token', 'pub')).toEqual({
+    expect(
+      await new TikTokAdapter(config, fetchMock).status('token', 'pub'),
+    ).toEqual({
       status: 'PROCESSING_DOWNLOAD',
       postIds: [],
     });

@@ -4,10 +4,10 @@ import {
   validateDestinationPlatforms,
 } from './publication-input.js';
 
-const a = '123e4567-e89b-42d3-a456-426614174000';
-const b = '123e4567-e89b-42d3-a456-426614174001';
+const firstAccountId = '123e4567-e89b-42d3-a456-426614174000';
+const secondAccountId = '123e4567-e89b-42d3-a456-426614174001';
 const base = {
-  socialAccountIds: [a, b],
+  socialAccountIds: [firstAccountId, secondAccountId],
   scheduledAt: '2030-01-01T00:00:00.000Z',
 };
 describe('publication input', () => {
@@ -16,14 +16,21 @@ describe('publication input', () => {
       validateSchedule({
         ...base,
         destinationOptions: [
-          { socialAccountId: a, platform: 'PINTEREST', boardId: '123' },
+          {
+            socialAccountId: firstAccountId,
+            platform: 'PINTEREST',
+            boardId: '123',
+          },
         ],
       }).destinationOptions,
     ).toHaveLength(1);
   });
   it('rejects repeated accounts and choices for unselected accounts', () => {
     expect(() =>
-      validateSchedule({ ...base, socialAccountIds: [a, a] }),
+      validateSchedule({
+        ...base,
+        socialAccountIds: [firstAccountId, firstAccountId],
+      }),
     ).toThrow();
     expect(() =>
       validateSchedule({
@@ -40,7 +47,7 @@ describe('publication input', () => {
   });
   it('rejects missing TikTok consent, contradictory disclosures and unknown fields', () => {
     const choice = {
-      socialAccountId: a,
+      socialAccountId: firstAccountId,
       platform: 'TIKTOK',
       confirmedCreatorUsername: 'alice',
       privacyLevel: 'SELF_ONLY',
@@ -82,23 +89,29 @@ describe('publication input', () => {
     const input = validateSchedule({
       ...base,
       destinationOptions: [
-        { socialAccountId: a, platform: 'PINTEREST', boardId: '123' },
+        {
+          socialAccountId: firstAccountId,
+          platform: 'PINTEREST',
+          boardId: '123',
+        },
       ],
     });
     expect(() =>
       validateDestinationPlatforms(input, [
-        { id: a, platform: 'PINTEREST' },
-        { id: b, platform: 'FACEBOOK' },
+        { id: firstAccountId, platform: 'PINTEREST' },
+        { id: secondAccountId, platform: 'FACEBOOK' },
       ]),
     ).not.toThrow();
     expect(() =>
       validateDestinationPlatforms(input, [
-        { id: a, platform: 'FACEBOOK' },
-        { id: b, platform: 'PINTEREST' },
+        { id: firstAccountId, platform: 'FACEBOOK' },
+        { id: secondAccountId, platform: 'PINTEREST' },
       ]),
     ).toThrow();
     expect(() =>
-      validateDestinationPlatforms(input, [{ id: a, platform: 'PINTEREST' }]),
+      validateDestinationPlatforms(input, [
+        { id: firstAccountId, platform: 'PINTEREST' },
+      ]),
     ).toThrow();
   });
 });

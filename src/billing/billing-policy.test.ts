@@ -73,34 +73,42 @@ describe('billing policy', () => {
     ).toMatchObject({ allowed: false, reason: 'MONTHLY_POST_LIMIT' });
   });
   it('freezes the user timezone and calendar month of the first successful publication', () => {
-    const a = freezeFirstSuccess(
+    const februaryPost = freezeFirstSuccess(
       postA,
       new Date('2026-01-31T22:00:00Z'),
       'Indian/Antananarivo',
     );
-    const b = freezeFirstSuccess(
+    const januaryPost = freezeFirstSuccess(
       postB,
       new Date('2026-01-31T20:00:00Z'),
       'Indian/Antananarivo',
     );
-    const c = freezeFirstSuccess(
+    const utcPost = freezeFirstSuccess(
       postC,
       new Date('2026-02-02T10:00:00Z'),
       'UTC',
     );
-    expect(a).toMatchObject({
+    expect(februaryPost).toMatchObject({
       period: '2026-02',
       timeZone: 'Indian/Antananarivo',
     });
-    expect(b.period).toBe('2026-01');
+    expect(januaryPost.period).toBe('2026-01');
     expect(
       postsConsumedInPeriod(
-        [a, { ...a, postId: postA.toUpperCase() }, b, c],
+        [
+          februaryPost,
+          { ...februaryPost, postId: postA.toUpperCase() },
+          januaryPost,
+          utcPost,
+        ],
         '2026-02',
       ),
     ).toEqual([postA, postC]);
     expect(() =>
-      postsConsumedInPeriod([a, { ...a, period: '2026-01' }], '2026-02'),
+      postsConsumedInPeriod(
+        [februaryPost, { ...februaryPost, period: '2026-01' }],
+        '2026-02',
+      ),
     ).toThrow();
     expect(() => freezeFirstSuccess(postA, new Date(), 'Not/A_Zone')).toThrow();
   });

@@ -23,9 +23,9 @@ describe('JSON Schema validator', () => {
   });
   it('does not coerce or mutate invalid data', () => {
     const validate = createJsonSchemaValidator();
-    const v = { title: 'ok', count: '1' };
-    expect(validate(schema, v)).toBe(false);
-    expect(v.count).toBe('1');
+    const invalidValue = { title: 'ok', count: '1' };
+    expect(validate(schema, invalidValue)).toBe(false);
+    expect(invalidValue.count).toBe('1');
   });
   it('rejects unknown keywords, invalid schemas and external references', () => {
     const validate = createJsonSchemaValidator();
