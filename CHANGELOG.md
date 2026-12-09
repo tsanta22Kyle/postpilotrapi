@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified OAuth callback fields and provider avatar validation.
+
 - Separated queue cancellation and failure completion.
 
 - Separated planning platform, type and identifier checks.

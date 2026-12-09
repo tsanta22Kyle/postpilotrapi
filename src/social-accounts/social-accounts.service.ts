@@ -84,20 +84,34 @@ function providerIdentity(value: ProviderIdentity): ProviderIdentity {
     !hasValidProviderMetadata(value)
   )
     throw new ServiceUnavailableException('Invalid provider identity');
-  if (value.avatarUrl != null) {
-    try {
-      const url = new URL(value.avatarUrl);
-      if (
-        !['https:', 'http:'].includes(url.protocol) ||
-        url.username ||
-        url.password
-      )
-        throw new Error();
-    } catch {
-      throw new ServiceUnavailableException('Invalid provider identity');
-    }
-  }
+  validateProviderAvatar(value.avatarUrl);
   return value;
+}
+
+/** Only allow provider avatars with an HTTP(S) URL and no embedded credentials. */
+function validateProviderAvatar(
+  avatarUrl: ProviderIdentity['avatarUrl'],
+): void {
+  if (avatarUrl == null) return;
+  try {
+    const url = new URL(avatarUrl);
+    if (
+      !['https:', 'http:'].includes(url.protocol) ||
+      url.username ||
+      url.password
+    )
+      throw new Error();
+  } catch {
+    throw new ServiceUnavailableException('Invalid provider identity');
+  }
+}
+
+/** Validate a callback code or error while allowing the other to be absent. */
+function validCallbackField(value: unknown, maxLength: number): boolean {
+  return (
+    value === undefined ||
+    (typeof value === 'string' && value.length > 0 && value.length <= maxLength)
+  );
 }
 
 /** Validate OAuth callback parameters before consuming the single-use state. */
@@ -109,14 +123,8 @@ function assertValidCallback(
     typeof input.state !== 'string' ||
     !statePattern.test(input.state) ||
     (typeof input.code !== 'string' && typeof input.error !== 'string') ||
-    (input.code !== undefined &&
-      (typeof input.code !== 'string' ||
-        !input.code ||
-        input.code.length > 4096)) ||
-    (input.error !== undefined &&
-      (typeof input.error !== 'string' ||
-        !input.error ||
-        input.error.length > 1000)) ||
+    !validCallbackField(input.code, 4096) ||
+    !validCallbackField(input.error, 1000) ||
     (input.code !== undefined && input.error !== undefined)
   )
     throw new BadRequestException('Invalid OAuth callback');
