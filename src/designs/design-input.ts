@@ -46,6 +46,44 @@ export function parseIfMatch(header: unknown): number {
   return version;
 }
 
+function assertLayerMetadata(
+  layer: Record<string, unknown>,
+): asserts layer is Record<string, unknown> & {
+  id: string;
+  name: string;
+  type: string;
+  visible: boolean;
+  locked: boolean;
+} {
+  if (
+    Object.keys(layer).some(
+      (key) =>
+        ![
+          'id',
+          'type',
+          'name',
+          'visible',
+          'locked',
+          'zIndex',
+          'properties',
+          'assetId',
+        ].includes(key),
+    ) ||
+    typeof layer.id !== 'string' ||
+    !layer.id.trim() ||
+    layer.id.length > 100 ||
+    typeof layer.name !== 'string' ||
+    !layer.name.trim() ||
+    layer.name.length > 200 ||
+    typeof layer.type !== 'string' ||
+    !layerTypes.includes(layer.type) ||
+    typeof layer.visible !== 'boolean' ||
+    typeof layer.locked !== 'boolean' ||
+    !Number.isSafeInteger(layer.zIndex)
+  )
+    throw new BadRequestException('Invalid design layer');
+}
+
 export function parseDesignInput(input: unknown): DesignInput {
   const doc = record(input);
   if (
@@ -67,33 +105,7 @@ export function parseDesignInput(input: unknown): DesignInput {
     order = new Set<number>();
   const layers = doc.layers.map((value) => {
     const layer = record(value);
-    if (
-      Object.keys(layer).some(
-        (key) =>
-          ![
-            'id',
-            'type',
-            'name',
-            'visible',
-            'locked',
-            'zIndex',
-            'properties',
-            'assetId',
-          ].includes(key),
-      ) ||
-      typeof layer.id !== 'string' ||
-      !layer.id.trim() ||
-      layer.id.length > 100 ||
-      typeof layer.name !== 'string' ||
-      !layer.name.trim() ||
-      layer.name.length > 200 ||
-      typeof layer.type !== 'string' ||
-      !layerTypes.includes(layer.type) ||
-      typeof layer.visible !== 'boolean' ||
-      typeof layer.locked !== 'boolean' ||
-      !Number.isSafeInteger(layer.zIndex)
-    )
-      throw new BadRequestException('Invalid design layer');
+    assertLayerMetadata(layer);
     const properties = record(layer.properties);
     if (
       layer.type === 'TEXT' &&
