@@ -66,11 +66,10 @@ const fail = (): never => {
 
 /** Enforce TikTok disclosure and commercial content restrictions. */
 function validateTikTokDisclosure(option: Record<string, unknown>): void {
-  if (
-    option.commercialContent !== (option.brandContent || option.brandOrganic) ||
-    (option.commercialContent &&
-      (!option.brandedPolicyConfirmed || option.privacyLevel === 'SELF_ONLY'))
-  )
+  if (option.commercialContent !== (option.brandContent || option.brandOrganic))
+    fail();
+  if (!option.commercialContent) return;
+  if (!option.brandedPolicyConfirmed || option.privacyLevel === 'SELF_ONLY')
     fail();
 }
 
@@ -98,12 +97,12 @@ function validateTikTokConsentAndCover(option: Record<string, unknown>): void {
     fail();
 }
 
-/** Check that each destination choice refers to one selected account. */
-function validateDestinationOption(
+/** Check that an option belongs to one selected account and is not repeated. */
+function assertSelectedDestination(
   option: unknown,
   ids: string[],
   seen: Set<string>,
-): void {
+): asserts option is Record<string, unknown> & { socialAccountId: string } {
   if (
     !object(option) ||
     typeof option.socialAccountId !== 'string' ||
@@ -111,13 +110,27 @@ function validateDestinationOption(
     seen.has(option.socialAccountId)
   )
     throw new BadRequestException('Invalid publication request');
+}
+
+/** Validate the board identifier expected by Pinterest. */
+function validatePinterestOption(option: Record<string, unknown>): void {
+  if (
+    !allowed(option, ['socialAccountId', 'platform', 'boardId']) ||
+    !nonempty(option.boardId)
+  )
+    fail();
+}
+
+/** Check that each destination choice refers to one selected account. */
+function validateDestinationOption(
+  option: unknown,
+  ids: string[],
+  seen: Set<string>,
+): void {
+  assertSelectedDestination(option, ids, seen);
   seen.add(option.socialAccountId);
   if (option.platform === 'PINTEREST') {
-    if (
-      !allowed(option, ['socialAccountId', 'platform', 'boardId']) ||
-      !nonempty(option.boardId)
-    )
-      fail();
+    validatePinterestOption(option);
     return;
   }
   if (option.platform !== 'TIKTOK') fail();
