@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified post input and filter validation.
+
 - Clarified planning date parsing.
 
 - Separated Pinterest board pagination validation.

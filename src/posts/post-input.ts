@@ -50,16 +50,19 @@ export interface PostFilters {
   cursor?: string;
   limit: number;
 }
+/** Reject inputs that cannot represent a post object. */
 function record(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input))
     throw new BadRequestException('Invalid post');
   return input as Record<string, unknown>;
 }
+/** Require a UUID while preserving the field-specific error. */
 function requireUuid(input: unknown, name: string): string {
   if (typeof input !== 'string' || !isUuid(input))
     throw new BadRequestException(`Invalid ${name}`);
   return input;
 }
+/** Parse a date-time with an explicit offset and a real calendar date. */
 function dateTime(value: unknown): Date {
   if (typeof value !== 'string')
     throw new BadRequestException('Invalid date-time');
@@ -68,11 +71,11 @@ function dateTime(value: unknown): Date {
       value,
     );
   if (!match) throw new BadRequestException('Invalid date-time');
-  const [, y, m, d] = match;
-  const date = new Date(`${y}-${m}-${d}T00:00:00Z`);
+  const [, year, month, day] = match;
+  const calendarDate = new Date(`${year}-${month}-${day}T00:00:00Z`);
   if (
-    !Number.isFinite(date.getTime()) ||
-    date.toISOString().slice(0, 10) !== `${y}-${m}-${d}`
+    !Number.isFinite(calendarDate.getTime()) ||
+    calendarDate.toISOString().slice(0, 10) !== `${year}-${month}-${day}`
   )
     throw new BadRequestException('Invalid date-time');
   const result = new Date(value);
@@ -166,6 +169,7 @@ export function parseCreatePost(input: unknown): CreatePostInput {
     referenceAssetIds: references,
   };
 }
+/** Validate optional post type and visual format updates. */
 function updatePostTypeAndFormat(
   data: Record<string, unknown>,
   result: UpdatePostInput,
@@ -188,6 +192,7 @@ function updatePostTypeAndFormat(
   }
 }
 
+/** Copy optional text fields, allowing callers to clear them with null. */
 function updatePostTextFields(
   data: Record<string, unknown>,
   result: UpdatePostInput,
@@ -202,6 +207,7 @@ function updatePostTextFields(
   }
 }
 
+/** Validate replacement hashtags when provided. */
 function updatePostTags(
   data: Record<string, unknown>,
   result: UpdatePostInput,
@@ -210,6 +216,7 @@ function updatePostTags(
     result.hashtags = stringArray(data.hashtags, 'hashtags');
 }
 
+/** Validate editable states and optional schedule changes. */
 function updatePostStatusAndSchedule(
   data: Record<string, unknown>,
   result: UpdatePostInput,
@@ -227,6 +234,7 @@ function updatePostStatusAndSchedule(
       data.scheduledAt === null ? null : dateTime(data.scheduledAt);
 }
 
+/** Validate a partial post update. */
 export function parseUpdatePost(input: unknown): UpdatePostInput {
   const data = record(input),
     keys = Object.keys(data);
@@ -254,6 +262,18 @@ export function parseUpdatePost(input: unknown): UpdatePostInput {
   updatePostStatusAndSchedule(data, result);
   return result;
 }
+/** Parse an optional status without accepting unknown post states. */
+function parseFilterStatus(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (
+    typeof value !== 'string' ||
+    !postStatuses.includes(value as (typeof postStatuses)[number])
+  )
+    throw new BadRequestException('Invalid status');
+  return value;
+}
+
+/** Validate listing filters and cursor pagination. */
 export function parsePostFilters(input: Record<string, unknown>): PostFilters {
   if (
     Object.keys(input).some(
@@ -275,12 +295,7 @@ export function parsePostFilters(input: Record<string, unknown>): PostFilters {
     input.campaignId === undefined
       ? undefined
       : requireUuid(input.campaignId, 'campaignId');
-  if (
-    input.status !== undefined &&
-    (typeof input.status !== 'string' ||
-      !postStatuses.includes(input.status as (typeof postStatuses)[number]))
-  )
-    throw new BadRequestException('Invalid status');
+  const status = parseFilterStatus(input.status);
   const from = input.from === undefined ? undefined : dateTime(input.from),
     to = input.to === undefined ? undefined : dateTime(input.to);
   if (from && to && from >= to)
@@ -288,7 +303,7 @@ export function parsePostFilters(input: Record<string, unknown>): PostFilters {
   return {
     brandId,
     campaignId,
-    status: input.status as string | undefined,
+    status,
     from,
     to,
     ...parsePagination(input.cursor, input.limit),
