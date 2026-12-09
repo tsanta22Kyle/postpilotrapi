@@ -14,15 +14,18 @@ import { parsePlanningInput } from './planning-input.js';
 import { PlanningService } from './planning.service.js';
 
 type AuthenticatedRequest = Request & { auth: { subject: string } };
+/** Expose authenticated campaign planning routes. */
 @Controller('campaigns/:campaignId/planning')
 export class PlanningController {
   constructor(private readonly planning: PlanningService) {}
+  /** Return the campaign plan visible to the requester. */
   @Get() get(
     @Req() req: AuthenticatedRequest,
     @Param('campaignId') campaignId: string,
   ) {
     return this.planning.get(req.auth.subject, campaignId);
   }
+  /** Validate and replace an editable campaign plan. */
   @Put() save(
     @Req() req: AuthenticatedRequest,
     @Param('campaignId') campaignId: string,
@@ -34,9 +37,11 @@ export class PlanningController {
       parsePlanningInput(body),
     );
   }
+  /** Report that automated planning generation is unavailable. */
   @Post() @HttpCode(501) generate() {
     throw new NotImplementedException('Planning generation is not available');
   }
+  /** Approve a campaign plan and create its planned posts. */
   @Post('approve') @HttpCode(200) approve(
     @Req() req: AuthenticatedRequest,
     @Param('campaignId') campaignId: string,

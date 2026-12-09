@@ -4,6 +4,7 @@ import { CoreModule } from '../core/core.module.js';
 import { PlanningController } from './planning.controller.js';
 import { PlanningService } from './planning.service.js';
 import { PlanningRepository } from './planning.repository.js';
+/** Wire campaign planning persistence and HTTP routes. */
 @Module({
   imports: [CoreModule, BrandsModule],
   controllers: [PlanningController],

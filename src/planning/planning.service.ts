@@ -43,12 +43,14 @@ function isWithinCampaign(
   );
 }
 
+/** Manage campaign plans and create planned posts under brand authorization. */
 @Injectable()
 export class PlanningService {
   constructor(
     private readonly repository: PlanningRepository,
     private readonly brands: BrandsService,
   ) {}
+  /** Authorize the campaign brand and lock the campaign for an operation. */
   private async withCampaign<T>(
     subject: string,
     campaignId: string,
@@ -88,12 +90,14 @@ export class PlanningService {
       throw error;
     }
   }
+  /** Validate stored planning items and require their stable identifiers. */
   private items(value: unknown): StoredItem[] {
     const result = parsePlanningInput({ items: value }).items;
     if (result.some((item) => !item.id))
       throw new Error('Invalid stored planning');
     return result as StoredItem[];
   }
+  /** Map a stored plan to its API representation. */
   private map(plan: PlanningRecord) {
     return {
       id: plan.id,
@@ -106,6 +110,7 @@ export class PlanningService {
       updatedAt: plan.updatedAt,
     };
   }
+  /** Return an authorized campaign plan. */
   get(subject: string, campaignId: string) {
     return this.withCampaign(subject, campaignId, async (tx) => {
       const plan = await this.repository.find(tx, campaignId);
@@ -113,6 +118,7 @@ export class PlanningService {
       return this.map(plan);
     });
   }
+  /** Replace an editable plan while preserving existing item identifiers. */
   save(subject: string, campaignId: string, input: PlanningInput) {
     return this.withCampaign(subject, campaignId, async (tx, campaign) => {
       if (!['DRAFT', 'PLANNING', 'PLANNING_READY'].includes(campaign.status))
@@ -154,6 +160,7 @@ export class PlanningService {
       return this.map(saved);
     });
   }
+  /** Approve a plan and create its planned posts atomically. */
   approve(subject: string, campaignId: string) {
     return this.withCampaign(subject, campaignId, async (tx, campaign) => {
       const plan = await this.repository.lock(tx, campaignId);
