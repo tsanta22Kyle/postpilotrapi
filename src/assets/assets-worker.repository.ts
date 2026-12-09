@@ -12,18 +12,22 @@ type VariantOutput = {
   height: number;
   sizeBytes: bigint;
 };
+/** Provide transactional persistence for asset workers and recovery. */
 @Injectable()
 export class AssetsWorkerRepository {
   constructor(private readonly database: DatabaseService) {}
   transaction<T>(run: (tx: Transaction) => Promise<T>): Promise<T> {
     return this.database.db.transaction(run);
   }
+  /** Lock the asset while a worker updates its processing or cleanup state. */
   lockAsset(tx: Transaction, id: string) {
     return tx.orm.public.Asset.where({ id }).forNoKeyUpdate().first();
   }
+  /** Find a durable job associated with an asset. */
   findJob(tx: Transaction, id: string) {
     return tx.orm.public.DurableJob.where({ id }).first();
   }
+  /** Schedule or renew an asset cleanup intent transactionally. */
   async scheduleCleanup(
     tx: Transaction,
     assetId: string,
@@ -44,6 +48,7 @@ export class AssetsWorkerRepository {
       updatedAt: new Date(),
     });
   }
+  /** Verify that the worker still owns the matching fenced job lease. */
   async hasLease(
     tx: Transaction,
     context: QueueHandlerContext,
@@ -57,6 +62,7 @@ export class AssetsWorkerRepository {
     );
     return result.affectedRows === 1;
   }
+  /** Check the cleanup deadline against the database clock. */
   async isCleanupDue(tx: Transaction, assetId: string) {
     const result = await tx.execute(
       tx.raw
@@ -66,6 +72,7 @@ export class AssetsWorkerRepository {
     );
     return result.affectedRows === 1;
   }
+  /** Persist metadata for an uploaded image variant. */
   saveVariant(tx: Transaction, assetId: string, output: VariantOutput) {
     const fields = { ...output, mimeType: 'image/webp' };
     return tx.orm.public.AssetVariant.where({
@@ -73,6 +80,7 @@ export class AssetsWorkerRepository {
       variant: output.variant,
     }).upsert({ create: { assetId, ...fields }, update: fields });
   }
+  /** Mark an asset ready after its image variants are persisted. */
   markReady(tx: Transaction, id: string, width: number, height: number) {
     return tx.orm.public.Asset.where({ id }).update({
       status: 'READY',
@@ -82,6 +90,7 @@ export class AssetsWorkerRepository {
       updatedAt: new Date(),
     });
   }
+  /** Mark an asset failed after processing exhausts its attempts. */
   markFailed(tx: Transaction, id: string) {
     return tx.orm.public.Asset.where({ id }).update({
       status: 'FAILED',
@@ -89,6 +98,7 @@ export class AssetsWorkerRepository {
       updatedAt: new Date(),
     });
   }
+  /** Read a bounded page of deleted assets for cleanup recovery. */
   scanDeleted(cursor: string | undefined) {
     let query = this.database.db.orm.public.Asset.where((asset) =>
       asset.deletedAt.isNotNull(),

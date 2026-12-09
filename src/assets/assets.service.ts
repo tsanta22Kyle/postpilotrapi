@@ -62,6 +62,7 @@ function existingCleanupIntent(asset: AssetRecord, id: string) {
   };
 }
 
+/** Authorize asset operations and coordinate storage and durable jobs. */
 @Injectable()
 export class AssetsService {
   constructor(
@@ -70,12 +71,14 @@ export class AssetsService {
     private readonly queue: QueueService,
     private readonly repository: AssetsRepository,
   ) {}
+  /** Build a storage reference from an authorized asset record. */
   private ref(
     asset: AssetRecord,
     variant: 'original' | 'thumbnail' = 'original',
   ) {
     return { brandId: asset.brandId, assetId: asset.id, variant };
   }
+  /** Lock a brand-scoped asset and reject missing or deleted records. */
   private async find(
     tx: Transaction,
     brandId: string,
@@ -88,6 +91,7 @@ export class AssetsService {
       throw new NotFoundException('Asset not found');
     return asset;
   }
+  /** Map asset data and issue read URLs only for ready, undeleted assets. */
   private async map(tx: Transaction, asset: AssetRecord) {
     let url: string | null = null,
       thumbnailUrl: string | null = null;
@@ -123,6 +127,7 @@ export class AssetsService {
       createdAt: asset.createdAt,
     };
   }
+  /** Authorize the brand and create a bounded, presigned upload request. */
   requestUpload(subject: string, brandId: string, input: AssetUploadInput) {
     return this.brands.withAccess(subject, brandId, async (tx) => {
       const id = randomUUID(),
@@ -152,6 +157,7 @@ export class AssetsService {
       };
     });
   }
+  /** Verify the uploaded object and reserve its processing job. */
   async completeUpload(subject: string, brandId: string, id: string) {
     const result = await this.brands.withAccess(
       subject,
@@ -206,11 +212,13 @@ export class AssetsService {
       this.map(tx, result.asset),
     );
   }
+  /** Retrieve a single asset within the authorized brand. */
   get(subject: string, brandId: string, id: string) {
     return this.brands.withAccess(subject, brandId, async (tx) =>
       this.map(tx, await this.find(tx, brandId, id)),
     );
   }
+  /** List authorized brand assets with cursor pagination. */
   list(
     subject: string,
     brandId: string,
@@ -231,6 +239,7 @@ export class AssetsService {
       };
     });
   }
+  /** Mark an unreferenced asset for delayed, retryable cleanup. */
   async remove(subject: string, brandId: string, id: string) {
     const intent = await this.brands.withAccess(
       subject,

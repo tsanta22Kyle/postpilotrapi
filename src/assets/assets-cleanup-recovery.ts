@@ -35,6 +35,7 @@ export class AssetsCleanupRecovery
   private timer?: ReturnType<typeof setInterval>;
   private inFlight?: Promise<void>;
   constructor(private readonly repository: AssetsWorkerRepository) {}
+  /** Restore a missing cleanup intent for an asset already marked deleted. */
   // Preserve promise rejections for synchronous validation or storage errors. skipcq: JS-0116
   async recoverOne(assetId: string): Promise<boolean> {
     return this.repository.transaction(async (tx) => {
@@ -48,6 +49,7 @@ export class AssetsCleanupRecovery
       return true;
     });
   }
+  /** Scan a bounded page of deleted assets for missing cleanup jobs. */
   private async scan(): Promise<void> {
     const rows = await this.repository.scanDeleted(this.cursor);
     for (const row of rows) {
@@ -59,6 +61,7 @@ export class AssetsCleanupRecovery
     }
     this.cursor = rows.length === 100 ? rows.at(-1)?.id : undefined;
   }
+  /** Avoid overlapping scans and log failures without stopping recovery. */
   private run(): void {
     if (this.inFlight) return;
     this.inFlight = this.scan()
@@ -67,11 +70,13 @@ export class AssetsCleanupRecovery
         this.inFlight = undefined;
       });
   }
+  /** Start the periodic cleanup recovery scan. */
   onApplicationBootstrap(): void {
     this.run();
     this.timer = setInterval(() => this.run(), 30_000);
     this.timer.unref();
   }
+  /** Stop future scans and await any scan already in progress. */
   async onApplicationShutdown(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
     await this.inFlight;

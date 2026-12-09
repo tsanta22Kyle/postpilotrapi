@@ -89,6 +89,7 @@ function hasCleanupIntent(
   );
 }
 
+/** Process and clean up assets under durable fenced job leases. */
 @Injectable()
 export class AssetsProcessor implements OnModuleInit {
   constructor(
@@ -96,6 +97,7 @@ export class AssetsProcessor implements OnModuleInit {
     private readonly storage: B2Storage,
     @Inject(QUEUE_HANDLERS) private readonly registry: QueueHandler[],
   ) {}
+  /** Register asset handlers once and reject duplicate queue operations. */
   onModuleInit(): void {
     for (const handler of this.handlers()) {
       if (
@@ -109,6 +111,7 @@ export class AssetsProcessor implements OnModuleInit {
       this.registry.push(handler);
     }
   }
+  /** Expose the asset processing and cleanup queue handlers. */
   handlers(): QueueHandler[] {
     return [
       {
@@ -123,6 +126,7 @@ export class AssetsProcessor implements OnModuleInit {
       },
     ];
   }
+  /** Verify the worker lease before committing asset changes. */
   private async assertLease(
     tx: Transaction,
     context: QueueHandlerContext,
@@ -209,6 +213,7 @@ export class AssetsProcessor implements OnModuleInit {
     });
   }
 
+  /** Process the original asset under a fenced job lease. */
   async process(context: QueueHandlerContext): Promise<void> {
     try {
       await context.checkpoint();
@@ -260,6 +265,7 @@ export class AssetsProcessor implements OnModuleInit {
       throw error;
     }
   }
+  /** Delete asset object versions only after cleanup becomes due. */
   async cleanup(context: QueueHandlerContext): Promise<void> {
     await context.checkpoint();
     await this.repository.transaction(async (tx) => {

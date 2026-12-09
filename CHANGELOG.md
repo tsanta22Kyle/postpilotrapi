@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented assets responsibilities and behavior.
+
 - Documented ai-providers responsibilities and behavior.
 
 - Documented account responsibilities and behavior.

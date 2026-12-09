@@ -2,17 +2,21 @@ import { Injectable } from '@nestjs/common';
 import type { Transaction } from '../brands/brands.repository.js';
 import type { AssetUploadInput } from './asset-input.js';
 
+/** Persist brand-scoped assets and their durable job intents. */
 @Injectable()
 export class AssetsRepository {
+  /** Lock one asset within its brand for a transactional operation. */
   lockAsset(tx: Transaction, brandId: string, id: string) {
     return tx.orm.public.Asset.where({ brandId, id }).forNoKeyUpdate().first();
   }
+  /** Find the stored thumbnail variant for an asset. */
   findThumbnail(tx: Transaction, assetId: string) {
     return tx.orm.public.AssetVariant.where({
       assetId,
       variant: 'thumbnail',
     }).first();
   }
+  /** Persist a new upload and its processing job identifier. */
   create(
     tx: Transaction,
     id: string,
@@ -36,6 +40,7 @@ export class AssetsRepository {
       processingRunAt: now,
     });
   }
+  /** Record the verified original version and processing time. */
   markProcessing(
     tx: Transaction,
     id: string,
@@ -50,6 +55,7 @@ export class AssetsRepository {
       updatedAt: runAt,
     });
   }
+  /** Create a durable asset processing or cleanup job in the transaction. */
   createJob(
     tx: Transaction,
     id: string,
@@ -66,6 +72,7 @@ export class AssetsRepository {
       status: 'PENDING',
     });
   }
+  /** List undeleted brand assets using escaped search and cursor pagination. */
   list(
     tx: Transaction,
     brandId: string,
@@ -84,9 +91,11 @@ export class AssetsRepository {
       .limit(options.limit + 1)
       .all();
   }
+  /** Check whether a post references the asset. */
   findReference(tx: Transaction, assetId: string) {
     return tx.orm.public.PostAsset.where({ assetId }).select('id').first();
   }
+  /** Remove the brand logo reference before marking an asset deleted. */
   clearBrandLogo(
     tx: Transaction,
     brandId: string,
@@ -98,6 +107,7 @@ export class AssetsRepository {
       updatedAt: now,
     });
   }
+  /** Tombstone an asset and record its delayed cleanup job. */
   markDeleted(
     tx: Transaction,
     id: string,

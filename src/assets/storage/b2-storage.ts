@@ -65,10 +65,12 @@ export function assetObjectKey(ref: AssetObjectRef): string {
   return `brands/${ref.brandId.toLowerCase()}/assets/${ref.assetId.toLowerCase()}/${ref.variant}`;
 }
 
+/** Restrict signed URL lifetimes to the accepted range. */
 function validateExpiry(seconds: number): void {
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600)
     throw new Error('Invalid signed URL lifetime');
 }
+/** Reject empty, oversized or control-character object versions. */
 function validateVersion(versionId: string): void {
   if (
     typeof versionId !== 'string' ||
@@ -149,6 +151,7 @@ export class B2Storage {
     return new B2Storage(client, config.bucket);
   }
 
+  /** Create a time-limited upload URL for a validated object reference. */
   async createUpload(ref: AssetObjectRef, mimeType: string, expiresIn = 300) {
     const key = assetObjectKey(ref);
     validateExpiry(expiresIn);
@@ -175,6 +178,7 @@ export class B2Storage {
     };
   }
 
+  /** Create a time-limited read URL for one exact object version. */
   // Preserve promise rejections for synchronous validation or storage errors. skipcq: JS-0116
   async createReadUrl(
     ref: AssetObjectRef,
@@ -210,6 +214,7 @@ export class B2Storage {
     );
   }
 
+  /** Store an allowed derivative and return its validated object version. */
   async putDerivative(
     ref: AssetObjectRef,
     data: Buffer,
@@ -233,6 +238,7 @@ export class B2Storage {
     return result.VersionId;
   }
 
+  /** Read object metadata, returning null only when the object is missing. */
   async head(ref: AssetObjectRef): Promise<{
     sizeBytes: number | undefined;
     mimeType: string | undefined;
@@ -322,9 +328,11 @@ export class B2Storage {
     }
   }
 
+  /** Release the storage client resources. */
   close(): void {
     this.client.destroy();
   }
+  /** Release the storage client during application shutdown. */
   onApplicationShutdown(): void {
     this.close();
   }
