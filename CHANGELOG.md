@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented campaigns responsibilities and behavior.
+
 - Documented brands responsibilities and behavior.
 
 - Documented brand-kit responsibilities and behavior.

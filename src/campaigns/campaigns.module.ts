@@ -4,6 +4,7 @@ import { BrandsModule } from '../brands/brands.module.js';
 import { CampaignsController } from './campaigns.controller.js';
 import { CampaignsService } from './campaigns.service.js';
 import { CampaignsRepository } from './campaigns.repository.js';
+/** Wire campaign persistence and HTTP routes. */
 @Module({
   imports: [CoreModule, BrandsModule],
   controllers: [CampaignsController],

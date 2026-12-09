@@ -15,15 +15,18 @@ import { parsePagination } from '../brands/brand-input.js';
 import { parseCampaignInput } from './campaign-input.js';
 import { CampaignsService } from './campaigns.service.js';
 type AuthenticatedRequest = Request & { auth: { subject: string } };
+/** Expose authenticated campaign management routes. */
 @Controller('campaigns')
 export class CampaignsController {
   constructor(private readonly campaigns: CampaignsService) {}
+  /** Validate input and create a campaign for an authorized brand. */
   @Post() create(@Req() req: AuthenticatedRequest, @Body() body: unknown) {
     return this.campaigns.create(
       req.auth.subject,
       parseCampaignInput(body, true),
     );
   }
+  /** List campaigns of an authorized brand using cursor pagination. */
   @Get() list(
     @Req() req: AuthenticatedRequest,
     @Query('brandId') brandId: string,
@@ -40,9 +43,11 @@ export class CampaignsController {
       page.limit,
     );
   }
+  /** Return a campaign visible to the requester. */
   @Get(':id') get(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     return this.campaigns.get(req.auth.subject, id);
   }
+  /** Validate changes and update an authorized campaign. */
   @Patch(':id') update(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
@@ -54,6 +59,7 @@ export class CampaignsController {
       parseCampaignInput(body, false),
     );
   }
+  /** Archive an authorized campaign. */
   @Delete(':id') @HttpCode(204) async archive(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,

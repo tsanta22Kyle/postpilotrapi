@@ -26,18 +26,21 @@ function validateCampaignUpdate(
   );
 }
 
+/** Coordinate campaign operations under brand authorization. */
 @Injectable()
 export class CampaignsService {
   constructor(
     private readonly repository: CampaignsRepository,
     private readonly brands: BrandsService,
   ) {}
+  /** Resolve a campaign brand while hiding invalid or missing campaigns. */
   private async locate(id: string): Promise<string> {
     if (!isUuid(id)) throw new BadRequestException('Invalid campaign ID');
     const campaign = await this.repository.findBrandId(id);
     if (!campaign) throw new NotFoundException('Campaign not found');
     return campaign.brandId;
   }
+  /** Run an operation after resolving and authorizing the campaign brand. */
   private async withCampaign<T>(
     subject: string,
     id: string,
@@ -54,6 +57,7 @@ export class CampaignsService {
       throw error;
     }
   }
+  /** Map a campaign record to its API representation. */
   private map(campaign: {
     id: string;
     brandId: string;
@@ -85,6 +89,7 @@ export class CampaignsService {
       updatedAt: campaign.updatedAt,
     };
   }
+  /** Create a draft campaign in an authorized brand. */
   // Keep input validation failures as promise rejections. skipcq: JS-0116
   async create(subject: string, input: CampaignInput) {
     const { brandId, name, objective, platforms } = input;
@@ -106,6 +111,7 @@ export class CampaignsService {
       return this.map(campaign);
     });
   }
+  /** List authorized campaign records with cursor pagination. */
   // Keep input validation failures as promise rejections. skipcq: JS-0116
   async list(
     subject: string,
@@ -139,6 +145,7 @@ export class CampaignsService {
       };
     });
   }
+  /** Return a campaign visible to the requesting user. */
   get(subject: string, id: string) {
     return this.withCampaign(subject, id, async (tx, brandId) => {
       const campaign = await this.repository.find(tx, id, brandId);
@@ -146,6 +153,7 @@ export class CampaignsService {
       return this.map(campaign);
     });
   }
+  /** Validate and update a non-archived authorized campaign. */
   // Keep input validation failures as promise rejections. skipcq: JS-0116
   async update(subject: string, id: string, input: CampaignInput) {
     if (input.brandId !== undefined)
@@ -159,6 +167,7 @@ export class CampaignsService {
       return this.map(updated);
     });
   }
+  /** Archive an authorized campaign that is not already archived. */
   archive(subject: string, id: string) {
     return this.withCampaign(subject, id, async (tx, brandId) => {
       const current = await this.repository.findForUpdate(tx, id, brandId);

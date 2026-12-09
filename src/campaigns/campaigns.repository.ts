@@ -3,9 +3,11 @@ import { DatabaseService } from '../core/database.service.js';
 import type { Transaction } from '../brands/brands.repository.js';
 import type { CampaignInput } from './campaign-input.js';
 
+/** Persist campaigns within caller-owned brand transactions. */
 @Injectable()
 export class CampaignsRepository {
   constructor(private readonly database: DatabaseService) {}
+  /** Find the brand used to authorize a campaign operation. */
   findBrandId(id: string) {
     return this.database.db.orm.public.Campaign.where({ id })
       .select('brandId')
@@ -34,6 +36,7 @@ export class CampaignsRepository {
       status: 'DRAFT',
     });
   }
+  /** List campaigns in a brand, excluding archived records by default. */
   list(
     tx: Transaction,
     brandId: string,
@@ -50,20 +53,24 @@ export class CampaignsRepository {
       .limit(limit + 1)
       .all();
   }
+  /** Read a campaign scoped to its brand. */
   find(tx: Transaction, id: string, brandId: string) {
     return tx.orm.public.Campaign.where({ id, brandId }).first();
   }
+  /** Lock a campaign scoped to its brand before changing it. */
   findForUpdate(tx: Transaction, id: string, brandId: string) {
     return tx.orm.public.Campaign.where({ id, brandId })
       .forNoKeyUpdate()
       .first();
   }
+  /** Persist campaign changes and their modification timestamp. */
   update(tx: Transaction, id: string, brandId: string, input: CampaignInput) {
     return tx.orm.public.Campaign.where({ id, brandId }).update({
       ...input,
       updatedAt: new Date(),
     });
   }
+  /** Mark a campaign as archived. */
   archive(tx: Transaction, id: string, brandId: string) {
     return tx.orm.public.Campaign.where({ id, brandId }).update({
       status: 'ARCHIVED',
