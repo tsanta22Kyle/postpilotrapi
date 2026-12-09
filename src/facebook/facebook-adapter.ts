@@ -44,6 +44,57 @@ const CONTENT_TASKS = [
   'PROFILE_PLUS_FULL_CONTROL',
 ];
 
+type FacebookPageDetails = {
+  id?: unknown;
+  name?: unknown;
+  access_token?: unknown;
+  tasks?: unknown;
+};
+
+/** Require a Page token and content-management permission for the chosen Page. */
+function assertSelectedPage(
+  page: FacebookPageDetails,
+  pageId: string,
+): asserts page is FacebookPageDetails & {
+  id: string;
+  name: string;
+  access_token: string;
+} {
+  if (
+    !page ||
+    typeof page.id !== 'string' ||
+    page.id !== pageId ||
+    typeof page.name !== 'string' ||
+    !page.name ||
+    typeof page.access_token !== 'string' ||
+    !page.access_token ||
+    !Array.isArray(page.tasks) ||
+    !page.tasks.some(
+      (task) => typeof task === 'string' && CONTENT_TASKS.includes(task),
+    )
+  )
+    throw new FacebookFailure('UNAUTHORIZED', false);
+}
+
+/** Return the next Page cursor and reject malformed or repeating pagination. */
+function nextPageCursor(
+  paging: unknown,
+  previous?: string,
+): string | undefined {
+  const page = paging as
+    { next?: unknown; cursors?: { after?: unknown } } | undefined;
+  if (!page?.next) return undefined;
+  const next = page.cursors?.after;
+  if (
+    typeof next !== 'string' ||
+    !next ||
+    next.length > 2048 ||
+    next === previous
+  )
+    throw new FacebookFailure('REJECTED', false);
+  return next;
+}
+
 /** Publication idempotency and provider-outcome reconciliation belong to the caller. */
 export class FacebookAdapter implements SocialProvider {
   constructor(
@@ -264,17 +315,8 @@ export class FacebookAdapter implements SocialProvider {
           result.push(eligible);
         }
       }
-      const paging = pages.paging as
-        { next?: unknown; cursors?: { after?: unknown } } | undefined;
-      if (!paging?.next) return result;
-      const next = paging.cursors?.after;
-      if (
-        typeof next !== 'string' ||
-        !next ||
-        next.length > 2048 ||
-        next === after
-      )
-        throw new FacebookFailure('REJECTED', false);
+      const next = nextPageCursor(pages.paging, after);
+      if (!next) return result;
       after = next;
     }
     throw new FacebookFailure('REJECTED', false);
@@ -295,26 +337,8 @@ export class FacebookAdapter implements SocialProvider {
     const page = (await this.request(
       this.graph(`${pageId}?fields=id%2Cname%2Caccess_token%2Ctasks`),
       { headers: { Authorization: `Bearer ${pendingToken}` } },
-    )) as {
-      id?: unknown;
-      name?: unknown;
-      access_token?: unknown;
-      tasks?: unknown;
-    };
-    if (
-      !page ||
-      typeof page.id !== 'string' ||
-      page.id !== pageId ||
-      typeof page.name !== 'string' ||
-      !page.name ||
-      typeof page.access_token !== 'string' ||
-      !page.access_token ||
-      !Array.isArray(page.tasks) ||
-      !page.tasks.some(
-        (task) => typeof task === 'string' && CONTENT_TASKS.includes(task),
-      )
-    )
-      throw new FacebookFailure('UNAUTHORIZED', false);
+    )) as FacebookPageDetails;
+    assertSelectedPage(page, pageId);
     return {
       providerAccountId: page.id,
       displayName: page.name,
