@@ -94,11 +94,7 @@ export class AssetsService {
       createdAt: asset.createdAt,
     };
   }
-  async requestUpload(
-    subject: string,
-    brandId: string,
-    input: AssetUploadInput,
-  ) {
+  requestUpload(subject: string, brandId: string, input: AssetUploadInput) {
     return this.brands.withAccess(subject, brandId, async (tx) => {
       const id = randomUUID(),
         jobId = randomUUID(),
@@ -188,12 +184,12 @@ export class AssetsService {
       this.map(tx, result.asset),
     );
   }
-  async get(subject: string, brandId: string, id: string) {
+  get(subject: string, brandId: string, id: string) {
     return this.brands.withAccess(subject, brandId, async (tx) =>
       this.map(tx, await this.find(tx, brandId, id)),
     );
   }
-  async list(
+  list(
     subject: string,
     brandId: string,
     options: { type?: string; search?: string; cursor?: string; limit: number },
