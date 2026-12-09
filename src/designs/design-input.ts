@@ -84,6 +84,51 @@ function assertLayerMetadata(
     throw new BadRequestException('Invalid design layer');
 }
 
+/** Validate one editable layer and keep its identifier and order unique. */
+function parseLayer(
+  value: unknown,
+  ids: Set<string>,
+  order: Set<number>,
+): DesignLayer {
+  const layer = record(value);
+  assertLayerMetadata(layer);
+  const properties = record(layer.properties);
+  if (
+    layer.type === 'TEXT' &&
+    (typeof properties.text !== 'string' ||
+      !properties.text ||
+      properties.text.length > 10000)
+  )
+    throw new BadRequestException('Invalid text layer');
+  if (
+    layer.assetId !== undefined &&
+    layer.assetId !== null &&
+    (typeof layer.assetId !== 'string' || !isUuid(layer.assetId))
+  )
+    throw new BadRequestException('Invalid design asset');
+  if (
+    ['IMAGE', 'ILLUSTRATION'].includes(layer.type) &&
+    typeof layer.assetId !== 'string'
+  )
+    throw new BadRequestException('Image layer requires an asset');
+  if (ids.has(layer.id) || order.has(layer.zIndex as number))
+    throw new BadRequestException('Duplicate layer identifier or order');
+  ids.add(layer.id);
+  order.add(layer.zIndex as number);
+  return {
+    id: layer.id,
+    type: layer.type,
+    name: layer.name,
+    visible: layer.visible,
+    locked: layer.locked,
+    zIndex: layer.zIndex as number,
+    properties,
+    ...(layer.assetId === undefined
+      ? {}
+      : { assetId: layer.assetId as string | null }),
+  };
+}
+
 export function parseDesignInput(input: unknown): DesignInput {
   const doc = record(input);
   if (
@@ -103,45 +148,7 @@ export function parseDesignInput(input: unknown): DesignInput {
   const background = doc.background === undefined ? {} : record(doc.background);
   const ids = new Set<string>(),
     order = new Set<number>();
-  const layers = doc.layers.map((value) => {
-    const layer = record(value);
-    assertLayerMetadata(layer);
-    const properties = record(layer.properties);
-    if (
-      layer.type === 'TEXT' &&
-      (typeof properties.text !== 'string' ||
-        !properties.text ||
-        properties.text.length > 10000)
-    )
-      throw new BadRequestException('Invalid text layer');
-    if (
-      layer.assetId !== undefined &&
-      layer.assetId !== null &&
-      (typeof layer.assetId !== 'string' || !isUuid(layer.assetId))
-    )
-      throw new BadRequestException('Invalid design asset');
-    if (
-      ['IMAGE', 'ILLUSTRATION'].includes(layer.type) &&
-      typeof layer.assetId !== 'string'
-    )
-      throw new BadRequestException('Image layer requires an asset');
-    if (ids.has(layer.id) || order.has(layer.zIndex as number))
-      throw new BadRequestException('Duplicate layer identifier or order');
-    ids.add(layer.id);
-    order.add(layer.zIndex as number);
-    return {
-      id: layer.id,
-      type: layer.type,
-      name: layer.name,
-      visible: layer.visible,
-      locked: layer.locked,
-      zIndex: layer.zIndex as number,
-      properties,
-      ...(layer.assetId === undefined
-        ? {}
-        : { assetId: layer.assetId as string | null }),
-    };
-  });
+  const layers = doc.layers.map((value) => parseLayer(value, ids, order));
   try {
     if (
       Buffer.byteLength(JSON.stringify({ background, layers }), 'utf8') >
