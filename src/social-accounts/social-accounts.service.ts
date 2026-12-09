@@ -450,7 +450,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
       throw new ServiceUnavailableException('Invalid provider identity');
     return this.persistIdentity(subject, brandId, 'FACEBOOK', identity);
   }
-  async list(subject: string, brandId: string) {
+  list(subject: string, brandId: string) {
     return this.brands.withAccess(subject, brandId, async (tx) => {
       const rows = await this.repository.list(tx, brandId);
       return rows.map((row) => ({
