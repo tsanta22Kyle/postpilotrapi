@@ -1,4 +1,4 @@
-import sharp, { type OverlayOptions } from 'sharp';
+import sharp, { type OverlayOptions, type Sharp } from 'sharp';
 import {
   parseDesignInput,
   type DesignInput,
@@ -151,22 +151,12 @@ function hasValidImageMetadata(metadata: {
   );
 }
 
-/** Load an authorized image and render it into the layer bounds. */
-async function renderImage(
-  layer: DesignLayer,
-  properties: Record<string, unknown>,
-  layerWidth: number,
-  layerHeight: number,
+/** Load an authorized image and verify its format and resource bounds. */
+async function loadPreviewImage(
+  assetId: string,
   options: PreviewRenderOptions,
-): Promise<Buffer> {
-  if (!layer.assetId) throw new Error('Image asset is required');
-  if (
-    properties.fit !== undefined &&
-    properties.fit !== 'contain' &&
-    properties.fit !== 'cover'
-  )
-    throw new Error('Unsupported image fit');
-  const source = await options.readAsset(layer.assetId, options.signal);
+): Promise<Sharp> {
+  const source = await options.readAsset(assetId, options.signal);
   aborted(options.signal);
   if (
     !Buffer.isBuffer(source) ||
@@ -182,6 +172,25 @@ async function renderImage(
   const metadata = await imageSource.metadata();
   if (!hasValidImageMetadata(metadata))
     throw new Error('Invalid preview image');
+  return imageSource;
+}
+
+/** Load an authorized image and render it into the layer bounds. */
+async function renderImage(
+  layer: DesignLayer,
+  properties: Record<string, unknown>,
+  layerWidth: number,
+  layerHeight: number,
+  options: PreviewRenderOptions,
+): Promise<Buffer> {
+  if (!layer.assetId) throw new Error('Image asset is required');
+  if (
+    properties.fit !== undefined &&
+    properties.fit !== 'contain' &&
+    properties.fit !== 'cover'
+  )
+    throw new Error('Unsupported image fit');
+  const imageSource = await loadPreviewImage(layer.assetId, options);
   const image = await imageSource
     .rotate()
     .resize({
@@ -267,6 +276,43 @@ async function renderLayer(
   return renderImage(layer, properties, width, height, options);
 }
 
+/** Render visible layers in order while enforcing the aggregate pixel budget. */
+async function renderOverlays(
+  layers: DesignLayer[],
+  design: DesignInput,
+  width: number,
+  height: number,
+  scale: number,
+  options: PreviewRenderOptions,
+): Promise<OverlayOptions[]> {
+  const overlays: OverlayOptions[] = [];
+  let totalPixels = 0;
+  for (const layer of layers) {
+    aborted(options.signal);
+    const { properties, left, top, layerWidth, layerHeight } = previewGeometry(
+      layer,
+      design,
+      width,
+      height,
+      scale,
+    );
+    totalPixels += layerWidth * layerHeight;
+    if (totalPixels > MAX_LAYER_PIXELS)
+      throw new Error('Preview layers exceed resource limits');
+    const image = await renderLayer(
+      layer,
+      properties,
+      layerWidth,
+      layerHeight,
+      scale,
+      options,
+    );
+    aborted(options.signal);
+    overlays.push({ input: image, left, top });
+  }
+  return overlays;
+}
+
 /** Renders a documented subset and rejects every unsupported visible feature. */
 export async function renderPreview(
   input: DesignInput,
@@ -293,31 +339,14 @@ export async function renderPreview(
     .filter((layer) => layer.visible)
     .sort((a, b) => a.zIndex - b.zIndex);
   if (layers.length > 40) throw new Error('Too many visible preview layers');
-  const overlays: OverlayOptions[] = [];
-  let totalPixels = 0;
-  for (const layer of layers) {
-    aborted(options.signal);
-    const { properties, left, top, layerWidth, layerHeight } = previewGeometry(
-      layer,
-      design,
-      width,
-      height,
-      scale,
-    );
-    totalPixels += layerWidth * layerHeight;
-    if (totalPixels > MAX_LAYER_PIXELS)
-      throw new Error('Preview layers exceed resource limits');
-    const image = await renderLayer(
-      layer,
-      properties,
-      layerWidth,
-      layerHeight,
-      scale,
-      options,
-    );
-    aborted(options.signal);
-    overlays.push({ input: image, left, top });
-  }
+  const overlays = await renderOverlays(
+    layers,
+    design,
+    width,
+    height,
+    scale,
+    options,
+  );
   let canvas = sharp({ create: { width, height, channels: 4, background } });
   if (overlays.length) canvas = canvas.composite(overlays);
   const bytes = await canvas.webp({ lossless: true }).toBuffer();
