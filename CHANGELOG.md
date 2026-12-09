@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified OAuth selection and connected account checks.
+
 - Separated Facebook Page selection input validation.
 
 - Separated waiting job removal from durable cancellation.

@@ -157,6 +157,85 @@ function validatePageSelectionCredentials(pending: {
     throw new ServiceUnavailableException('Invalid provider credentials');
 }
 
+/** Require an HTTPS callback without credentials, query or fragment. */
+function validateCallbackUrl(value: string): void {
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== 'https:' ||
+      url.username ||
+      url.password ||
+      url.hash ||
+      url.search
+    )
+      throw new Error();
+  } catch {
+    throw new Error('SOCIAL_OAUTH_CALLBACK_URL must be an HTTPS URL');
+  }
+}
+
+/** Verify Page data before returning it to the authenticated user. */
+function validateProviderPages(
+  pages: Array<{ id: string; name: string }>,
+): void {
+  if (
+    !Array.isArray(pages) ||
+    pages.length > 1000 ||
+    pages.some(
+      (page) =>
+        !page ||
+        typeof page.id !== 'string' ||
+        !/^\d{1,64}$/.test(page.id) ||
+        typeof page.name !== 'string' ||
+        !page.name ||
+        page.name.length > 200,
+    )
+  )
+    throw new ServiceUnavailableException('Invalid provider Pages');
+}
+
+/** Report connected accounts with an expired token as expired. */
+function effectiveAccountStatus(account: {
+  status: string;
+  expiresAt: Date | null;
+}): string {
+  return account.status === 'CONNECTED' &&
+    account.expiresAt &&
+    account.expiresAt <= new Date()
+    ? 'EXPIRED'
+    : account.status;
+}
+
+/** Reject missing, consumed or expired Page selections. */
+function assertAvailableSelection<
+  T extends { usedAt: Date | null; expiresAt: Date },
+>(row: T | null): asserts row is T {
+  if (!row || row.usedAt || row.expiresAt <= new Date())
+    throw new NotFoundException('Page selection not found');
+}
+
+/** Ensure the selected account belongs to the expected platform and is usable. */
+function assertConnectedAccount<
+  T extends {
+    platform: string;
+    status: string;
+    tokenEncrypted: string | null;
+    expiresAt: Date | null;
+  },
+>(
+  account: T | null,
+  platform: SocialPlatform,
+): asserts account is T & { tokenEncrypted: string } {
+  if (!account || account.platform !== platform)
+    throw new NotFoundException('Social account not found');
+  if (
+    account.status !== 'CONNECTED' ||
+    !account.tokenEncrypted ||
+    (account.expiresAt && account.expiresAt <= new Date())
+  )
+    throw new ConflictException('Social account is not connected');
+}
+
 @Injectable()
 export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
   private readonly key: Buffer;
@@ -174,19 +253,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
       config.getOrThrow<string>('SOCIAL_TOKEN_ENCRYPTION_KEY'),
     );
     this.callbackUrl = config.getOrThrow<string>('SOCIAL_OAUTH_CALLBACK_URL');
-    try {
-      const url = new URL(this.callbackUrl);
-      if (
-        url.protocol !== 'https:' ||
-        url.username ||
-        url.password ||
-        url.hash ||
-        url.search
-      )
-        throw new Error();
-    } catch {
-      throw new Error('SOCIAL_OAUTH_CALLBACK_URL must be an HTTPS URL');
-    }
+    validateCallbackUrl(this.callbackUrl);
     this.allowedRedirects = config
       .getOrThrow<string>('SOCIAL_OAUTH_REDIRECT_URLS')
       .split(',')
@@ -414,25 +481,11 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
         subject,
         brandId,
       );
-      if (!row || row.usedAt || row.expiresAt <= new Date())
-        throw new NotFoundException('Page selection not found');
+      assertAvailableSelection(row);
       const pages = await adapter.listPages(
         decryptSecret(row.tokenEncrypted, this.key, `selection:${hash}`),
       );
-      if (
-        !Array.isArray(pages) ||
-        pages.length > 1000 ||
-        pages.some(
-          (page) =>
-            !page ||
-            typeof page.id !== 'string' ||
-            !/^\d{1,64}$/.test(page.id) ||
-            typeof page.name !== 'string' ||
-            !page.name ||
-            page.name.length > 200,
-        )
-      )
-        throw new ServiceUnavailableException('Invalid provider Pages');
+      validateProviderPages(pages);
       return {
         brandId,
         pages: pages.map((page) => ({ id: page.id, name: page.name })),
@@ -463,8 +516,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
           subject,
           brandId,
         );
-        if (!row || row.usedAt || row.expiresAt <= new Date())
-          throw new NotFoundException('Page selection not found');
+        assertAvailableSelection(row);
         if (
           !Array.isArray(row.permissions) ||
           row.permissions.some((value) => typeof value !== 'string')
@@ -499,12 +551,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
         accountHandle: row.accountHandle,
         avatarUrl: row.avatarUrl,
         permissions: row.permissions,
-        status:
-          row.status === 'CONNECTED' &&
-          row.expiresAt &&
-          row.expiresAt <= new Date()
-            ? 'EXPIRED'
-            : row.status,
+        status: effectiveAccountStatus(row),
       }));
     });
   }
@@ -535,14 +582,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
             id,
             found.brandId,
           );
-          if (!account || account.platform !== platform)
-            throw new NotFoundException('Social account not found');
-          if (
-            account.status !== 'CONNECTED' ||
-            !account.tokenEncrypted ||
-            (account.expiresAt && account.expiresAt <= new Date())
-          )
-            throw new ConflictException('Social account is not connected');
+          assertConnectedAccount(account, platform);
           const aad = `${account.brandId}:${account.platform}:${account.providerAccountId}:access`;
           return operation({
             id: account.id,
