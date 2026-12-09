@@ -67,6 +67,23 @@ export class LinkedInAdapter implements SocialProvider {
     }).toString();
     return url.toString();
   }
+  /** Classify HTTP failures without retrying uncertain post creation. */
+  private rejectResponse(response: Response, creatingPost: boolean): never {
+    const seconds = Number(response.headers.get('retry-after'));
+    const retryAfter =
+      Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+    if (response.status === 401 || response.status === 403)
+      throw new LinkedInFailure('UNAUTHORIZED', false);
+    if (response.status === 429)
+      throw new LinkedInFailure('RATE_LIMITED', true, retryAfter);
+    if (response.status >= 500)
+      throw new LinkedInFailure(
+        creatingPost ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !creatingPost,
+      );
+    throw new LinkedInFailure('REJECTED', false);
+  }
+
   private async request(
     url: string,
     options: RequestInit,
@@ -85,21 +102,7 @@ export class LinkedInAdapter implements SocialProvider {
         !creatingPost,
       );
     }
-    if (!response.ok) {
-      const seconds = Number(response.headers.get('retry-after'));
-      const retryAfter =
-        Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
-      if (response.status === 401 || response.status === 403)
-        throw new LinkedInFailure('UNAUTHORIZED', false);
-      if (response.status === 429)
-        throw new LinkedInFailure('RATE_LIMITED', true, retryAfter);
-      if (response.status >= 500)
-        throw new LinkedInFailure(
-          creatingPost ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
-          !creatingPost,
-        );
-      throw new LinkedInFailure('REJECTED', false);
-    }
+    if (!response.ok) this.rejectResponse(response, creatingPost);
     return response;
   }
   private headers(accessToken: string): Record<string, string> {
