@@ -16,6 +16,20 @@ import { Public } from '../auth/auth.guard.js';
 import { SocialAccountsService } from './social-accounts.service.js';
 import type { SocialPlatform } from './social-provider.js';
 type AuthenticatedRequest = Request & { auth: { subject: string } };
+
+/** Read the only accepted field from a Page selection request. */
+function parsePageSelection(body: unknown): string {
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    Array.isArray(body) ||
+    Object.keys(body).length !== 1 ||
+    typeof (body as { pageId?: unknown }).pageId !== 'string'
+  )
+    throw new BadRequestException('Invalid Facebook Page selection');
+  return (body as { pageId: string }).pageId;
+}
+
 @Controller('social-accounts')
 export class SocialAccountsController {
   constructor(private readonly accounts: SocialAccountsService) {}
@@ -50,18 +64,11 @@ export class SocialAccountsController {
     @Param('selectionId') selectionId: string,
     @Body() body: unknown,
   ) {
-    if (
-      !body ||
-      typeof body !== 'object' ||
-      Array.isArray(body) ||
-      Object.keys(body).length !== 1 ||
-      typeof (body as { pageId?: unknown }).pageId !== 'string'
-    )
-      throw new BadRequestException('Invalid Facebook Page selection');
+    const pageId = parsePageSelection(body);
     return this.accounts.selectFacebookPage(
       req.auth.subject,
       selectionId,
-      (body as { pageId: string }).pageId,
+      pageId,
     );
   }
   @Delete(':id') @HttpCode(204) async disconnect(
