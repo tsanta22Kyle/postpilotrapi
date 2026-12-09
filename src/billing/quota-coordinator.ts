@@ -62,6 +62,34 @@ function occupiedPostIds(rows: QuotaRecord[], period: string): string[] {
     .map((row) => row.postId);
 }
 
+/** Require a success timestamp only for successful publication outcomes. */
+function validateOutcome(
+  outcome: Exclude<DestinationState, 'PENDING'>,
+  succeededAt?: Date,
+): void {
+  if (!['FAILED', 'CANCELLED', 'UNKNOWN_OUTCOME', 'SUCCESS'].includes(outcome))
+    throw new Error('Invalid outcome');
+  if (
+    outcome === 'SUCCESS' &&
+    (!(succeededAt instanceof Date) || !Number.isFinite(succeededAt.getTime()))
+  )
+    throw new Error('Success time required');
+  if (outcome !== 'SUCCESS' && succeededAt !== undefined)
+    throw new Error('Unexpected success time');
+}
+
+/** Reject invalid or unsafe transitions for a destination outcome. */
+function validateOutcomeTransition(
+  previous: DestinationState,
+  outcome: Exclude<DestinationState, 'PENDING'>,
+): void {
+  if (
+    !['PENDING', 'UNKNOWN_OUTCOME'].includes(previous) ||
+    (previous === 'UNKNOWN_OUTCOME' && outcome === 'CANCELLED')
+  )
+    throw new Error('Invalid outcome transition');
+}
+
 /** Add pending destinations without reopening a completed publication. */
 function addPendingDestinations(
   record: QuotaRecord,
@@ -150,18 +178,7 @@ export class QuotaCoordinator {
     accountId = id(accountId);
     postId = id(postId);
     destinationId = id(destinationId);
-    if (
-      !['FAILED', 'CANCELLED', 'UNKNOWN_OUTCOME', 'SUCCESS'].includes(outcome)
-    )
-      throw new Error('Invalid outcome');
-    if (
-      outcome === 'SUCCESS' &&
-      (!(succeededAt instanceof Date) ||
-        !Number.isFinite(succeededAt.getTime()))
-    )
-      throw new Error('Success time required');
-    if (outcome !== 'SUCCESS' && succeededAt !== undefined)
-      throw new Error('Unexpected success time');
+    validateOutcome(outcome, succeededAt);
     await this.store.transaction(accountId, async (tx) => {
       if (succeededAt && succeededAt > tx.now())
         throw new Error('Success time is in the future');
@@ -174,11 +191,7 @@ export class QuotaCoordinator {
       if (!record || !destination)
         throw new Error('Quota reservation not found');
       if (destination.state === outcome) return;
-      if (
-        !['PENDING', 'UNKNOWN_OUTCOME'].includes(destination.state) ||
-        (destination.state === 'UNKNOWN_OUTCOME' && outcome === 'CANCELLED')
-      )
-        throw new Error('Invalid outcome transition');
+      validateOutcomeTransition(destination.state, outcome);
       destination.state = outcome;
       if (outcome === 'SUCCESS' && record.state !== 'CONSUMED') {
         if (!succeededAt) throw new Error('Success time required');

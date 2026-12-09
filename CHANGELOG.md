@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated quota outcome and transition validation.
+
 - Clarified durable queue recovery cursor handling.
 
 - Separated authorized publication record loading.
