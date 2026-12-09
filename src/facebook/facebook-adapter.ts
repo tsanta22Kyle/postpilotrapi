@@ -124,33 +124,41 @@ export class FacebookAdapter implements SocialProvider {
         );
       throw new FacebookFailure('REJECTED', false);
     }
-    if (!response.ok || data.error) {
-      const metaError =
-        data.error && typeof data.error === 'object'
-          ? (data.error as { code?: unknown })
-          : undefined;
-      const code = metaError?.code;
-      const seconds = Number(response.headers.get('retry-after'));
-      const retryAfter =
-        Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
-      if (
-        response.status === 401 ||
-        response.status === 403 ||
-        code === 190 ||
-        code === 10 ||
-        code === 200
-      )
-        throw new FacebookFailure('UNAUTHORIZED', false);
-      if (response.status === 429 || [4, 17, 32, 613].includes(code as number))
-        throw new FacebookFailure('RATE_LIMITED', true, retryAfter);
-      if (response.status >= 500 || code === 1 || code === 2)
-        throw new FacebookFailure(
-          publishing ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
-          !publishing,
-        );
-      throw new FacebookFailure('REJECTED', false);
-    }
+    if (!response.ok || data.error)
+      this.rejectResponse(response, data, publishing);
     return data;
+  }
+
+  /** Translate Meta errors while preserving uncertain publication outcomes. */
+  private rejectResponse(
+    response: Response,
+    data: Record<string, unknown>,
+    publishing: boolean,
+  ): never {
+    const metaError =
+      data.error && typeof data.error === 'object'
+        ? (data.error as { code?: unknown })
+        : undefined;
+    const code = metaError?.code;
+    const seconds = Number(response.headers.get('retry-after'));
+    const retryAfter =
+      Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+    if (
+      response.status === 401 ||
+      response.status === 403 ||
+      code === 190 ||
+      code === 10 ||
+      code === 200
+    )
+      throw new FacebookFailure('UNAUTHORIZED', false);
+    if (response.status === 429 || [4, 17, 32, 613].includes(code as number))
+      throw new FacebookFailure('RATE_LIMITED', true, retryAfter);
+    if (response.status >= 500 || code === 1 || code === 2)
+      throw new FacebookFailure(
+        publishing ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !publishing,
+      );
+    throw new FacebookFailure('REJECTED', false);
   }
   // Preserve asynchronous rejection for provider input errors. skipcq: JS-0116
   async exchange(_input: {

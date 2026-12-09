@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Isolated Facebook response error classification from request handling.
+
 - Documented asynchronous social-accounts error behavior.
 
 - Documented asynchronous queues error behavior.
