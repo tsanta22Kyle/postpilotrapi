@@ -156,6 +156,33 @@ export interface FrozenPostConsumption {
 }
 const PERIOD = /^[0-9]{4}-(0[1-9]|1[0-2])$/;
 
+/** Reject malformed first-success records before counting them toward quota. */
+function validateConsumptionRecord(row: FrozenPostConsumption): void {
+  if (
+    !row ||
+    typeof row.postId !== 'string' ||
+    !UUID.test(row.postId) ||
+    typeof row.period !== 'string' ||
+    !PERIOD.test(row.period) ||
+    typeof row.timeZone !== 'string' ||
+    !row.timeZone.trim()
+  )
+    throw new Error('Invalid consumption record');
+}
+
+/** A post cannot have two different frozen billing periods or timezones. */
+function validateConsistentConsumption(
+  previous: FrozenPostConsumption | undefined,
+  current: FrozenPostConsumption,
+): void {
+  if (
+    previous &&
+    (previous.period !== current.period ||
+      previous.timeZone !== current.timeZone)
+  )
+    throw new Error('Conflicting consumption records');
+}
+
 /** Called for the first successful delivery only; the caller must persist the result immutably and atomically once per post. */
 export function freezeFirstSuccess(
   postId: string,
@@ -196,23 +223,9 @@ export function postsConsumedInPeriod(
     throw new Error('Invalid billing period');
   const seen = new Map<string, FrozenPostConsumption>();
   for (const row of rows) {
-    if (
-      !row ||
-      typeof row.postId !== 'string' ||
-      !UUID.test(row.postId) ||
-      typeof row.period !== 'string' ||
-      !PERIOD.test(row.period) ||
-      typeof row.timeZone !== 'string' ||
-      !row.timeZone.trim()
-    )
-      throw new Error('Invalid consumption record');
-    const id = row.postId.toLowerCase(),
-      previous = seen.get(id);
-    if (
-      previous &&
-      (previous.period !== row.period || previous.timeZone !== row.timeZone)
-    )
-      throw new Error('Conflicting consumption records');
+    validateConsumptionRecord(row);
+    const id = row.postId.toLowerCase();
+    validateConsistentConsumption(seen.get(id), row);
     seen.set(id, row);
   }
   return [...seen.entries()]
