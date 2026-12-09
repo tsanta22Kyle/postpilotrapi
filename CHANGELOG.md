@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated X HTTP failure classification from request execution.
+
 - Isolated social connection request validation from OAuth state setup.
 
 - Named durable queue state access and its error boundary.

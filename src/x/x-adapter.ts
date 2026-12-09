@@ -89,6 +89,26 @@ export class XAdapter implements SocialProvider {
   private basic(): string {
     return `Basic ${Buffer.from(`${this.config.clientId}:${this.config.clientSecret}`).toString('base64')}`;
   }
+  /** Classify HTTP failures and preserve uncertain publication outcomes. */
+  private rejectResponse(
+    response: Response,
+    uncertainOnFailure: boolean,
+  ): never {
+    const seconds = Number(response.headers.get('retry-after'));
+    const retryAfter =
+      Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+    if (response.status === 401 || response.status === 403)
+      throw new XFailure('UNAUTHORIZED', false);
+    if (response.status === 429)
+      throw new XFailure('RATE_LIMITED', true, retryAfter);
+    if (response.status >= 500)
+      throw new XFailure(
+        uncertainOnFailure ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !uncertainOnFailure,
+      );
+    throw new XFailure('REJECTED', false);
+  }
+
   private async request(
     url: string,
     options: RequestInit,
@@ -107,21 +127,7 @@ export class XAdapter implements SocialProvider {
         !uncertainOnFailure,
       );
     }
-    if (!response.ok) {
-      const seconds = Number(response.headers.get('retry-after'));
-      const retryAfter =
-        Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
-      if (response.status === 401 || response.status === 403)
-        throw new XFailure('UNAUTHORIZED', false);
-      if (response.status === 429)
-        throw new XFailure('RATE_LIMITED', true, retryAfter);
-      if (response.status >= 500)
-        throw new XFailure(
-          uncertainOnFailure ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
-          !uncertainOnFailure,
-        );
-      throw new XFailure('REJECTED', false);
-    }
+    if (!response.ok) this.rejectResponse(response, uncertainOnFailure);
     return response;
   }
   private async token(
