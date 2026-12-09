@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified analytics date, timezone, snapshot and coverage validation.
+
 - Documented OAuth token encryption, redirect validation and PKCE helpers.
 
 - Isolated bounded original image reads in the asset processor.

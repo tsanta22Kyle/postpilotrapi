@@ -33,7 +33,8 @@ const platforms = new Set([
   'X',
   'PINTEREST',
 ]);
-function date(value: string): boolean {
+/** Check a real calendar date in ISO format. */
+function isValidDate(value: string): boolean {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
     return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
@@ -42,7 +43,8 @@ function date(value: string): boolean {
     parsed.toISOString().slice(0, 10) === value
   );
 }
-function timezone(value: string): boolean {
+/** Check a named timezone accepted by the JavaScript runtime. */
+function isValidTimezone(value: string): boolean {
   if (
     typeof value !== 'string' ||
     !value ||
@@ -57,6 +59,7 @@ function timezone(value: string): boolean {
     return false;
   }
 }
+/** Aggregate additive counts while tracking whether coverage is complete. */
 function metrics(
   rows: AnalyticsSnapshot[],
   coverageComplete: boolean,
@@ -80,6 +83,12 @@ function metrics(
     result.reach = { value: rows[0].reach, complete: coverageComplete };
   return result;
 }
+/** Check the requested date range without converting local days to UTC. */
+function isValidDateRange(from: string, to: string): boolean {
+  return isValidDate(from) && isValidDate(to) && from <= to;
+}
+
+/** Reject invalid aggregation inputs before inspecting snapshots. */
 function assertValidQuery(
   query: AnalyticsQuery,
   snapshots: readonly AnalyticsSnapshot[],
@@ -88,22 +97,21 @@ function assertValidQuery(
     !query ||
     typeof query.brandId !== 'string' ||
     !query.brandId ||
-    !date(query.from) ||
-    !date(query.to) ||
-    query.from > query.to ||
-    !timezone(query.timezone) ||
+    !isValidDateRange(query.from, query.to) ||
+    !isValidTimezone(query.timezone) ||
     typeof query.coverageComplete !== 'boolean' ||
     !Array.isArray(snapshots)
   )
     throw new Error('Invalid analytics query');
 }
+/** Ensure each snapshot uses the requested timezone and a supported platform. */
 function assertValidSnapshot(
   row: AnalyticsSnapshot,
   query: AnalyticsQuery,
 ): void {
   if (
-    !date(row.date) ||
-    !timezone(row.timezone) ||
+    !isValidDate(row.date) ||
+    !isValidTimezone(row.timezone) ||
     row.timezone !== query.timezone ||
     typeof row.publicationId !== 'string' ||
     !row.publicationId ||
@@ -111,11 +119,13 @@ function assertValidSnapshot(
   )
     throw new Error('Invalid analytics snapshot');
 }
+/** Require non-negative integer provider counts. */
 function assertValidCounts(row: AnalyticsSnapshot): void {
   for (const value of [row.impressions, row.engagements, row.reach])
     if (value !== undefined && (!Number.isSafeInteger(value) || value < 0))
       throw new Error('Invalid analytics count');
 }
+/** Reject duplicate snapshots that disagree about their counts. */
 function assertNoConflict(
   previous: AnalyticsSnapshot | undefined,
   row: AnalyticsSnapshot,
