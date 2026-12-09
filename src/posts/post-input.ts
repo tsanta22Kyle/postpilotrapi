@@ -154,6 +154,67 @@ export function parseCreatePost(input: unknown): CreatePostInput {
     referenceAssetIds: references,
   };
 }
+function updatePostTypeAndFormat(
+  data: Record<string, unknown>,
+  result: UpdatePostInput,
+): void {
+  if (data.postType !== undefined) {
+    if (
+      typeof data.postType !== 'string' ||
+      !['IMAGE', 'TEXT'].includes(data.postType)
+    )
+      throw new BadRequestException('Invalid post type');
+    result.postType = data.postType as UpdatePostInput['postType'];
+  }
+  if (data.format !== undefined) {
+    if (
+      typeof data.format !== 'string' ||
+      !['SQUARE', 'PORTRAIT', 'LANDSCAPE'].includes(data.format)
+    )
+      throw new BadRequestException('Invalid post format');
+    result.format = data.format as UpdatePostInput['format'];
+  }
+}
+
+function updatePostTextFields(
+  data: Record<string, unknown>,
+  result: UpdatePostInput,
+): void {
+  for (const key of ['title', 'caption', 'callToAction'] as const) {
+    const value = data[key];
+    if (value !== undefined) {
+      if (value !== null && (typeof value !== 'string' || value.length > 10000))
+        throw new BadRequestException(`Invalid ${key}`);
+      result[key] = value as string | null;
+    }
+  }
+}
+
+function updatePostTags(
+  data: Record<string, unknown>,
+  result: UpdatePostInput,
+): void {
+  if (data.hashtags !== undefined)
+    result.hashtags = stringArray(data.hashtags, 'hashtags');
+}
+
+function updatePostStatusAndSchedule(
+  data: Record<string, unknown>,
+  result: UpdatePostInput,
+): void {
+  if (data.status !== undefined) {
+    if (
+      typeof data.status !== 'string' ||
+      !editableStatuses.includes(data.status)
+    )
+      throw new BadRequestException('Invalid status');
+    result.status = data.status;
+  }
+  if (data.scheduledAt !== undefined)
+    result.scheduledAt =
+      data.scheduledAt === null ? null : dateTime(data.scheduledAt);
+}
+
 export function parseUpdatePost(input: unknown): UpdatePostInput {
   const data = record(input),
     keys = Object.keys(data);
@@ -175,43 +236,10 @@ export function parseUpdatePost(input: unknown): UpdatePostInput {
   )
     throw new BadRequestException('Invalid post update');
   const result: UpdatePostInput = {};
-  if (data.postType !== undefined) {
-    if (
-      typeof data.postType !== 'string' ||
-      !['IMAGE', 'TEXT'].includes(data.postType)
-    )
-      throw new BadRequestException('Invalid post type');
-    result.postType = data.postType as UpdatePostInput['postType'];
-  }
-  if (data.format !== undefined) {
-    if (
-      typeof data.format !== 'string' ||
-      !['SQUARE', 'PORTRAIT', 'LANDSCAPE'].includes(data.format)
-    )
-      throw new BadRequestException('Invalid post format');
-    result.format = data.format as UpdatePostInput['format'];
-  }
-  for (const key of ['title', 'caption', 'callToAction'] as const) {
-    const value = data[key];
-    if (value !== undefined) {
-      if (value !== null && (typeof value !== 'string' || value.length > 10000))
-        throw new BadRequestException(`Invalid ${key}`);
-      result[key] = value as string | null;
-    }
-  }
-  if (data.hashtags !== undefined)
-    result.hashtags = stringArray(data.hashtags, 'hashtags');
-  if (data.status !== undefined) {
-    if (
-      typeof data.status !== 'string' ||
-      !editableStatuses.includes(data.status)
-    )
-      throw new BadRequestException('Invalid status');
-    result.status = data.status;
-  }
-  if (data.scheduledAt !== undefined)
-    result.scheduledAt =
-      data.scheduledAt === null ? null : dateTime(data.scheduledAt);
+  updatePostTypeAndFormat(data, result);
+  updatePostTextFields(data, result);
+  updatePostTags(data, result);
+  updatePostStatusAndSchedule(data, result);
   return result;
 }
 export function parsePostFilters(input: Record<string, unknown>): PostFilters {

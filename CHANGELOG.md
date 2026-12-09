@@ -62,6 +62,7 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated post update validation into focused checks while preserving nullable fields and scheduling rules.
 - Extracted design layer metadata validation while retaining the editable-layer contract.
 - Split brand input validation into focused checks while preserving update and URL rules.
 - Split generation request validation into focused checks while preserving editable-layer options and defaults.

@@ -41,4 +41,22 @@ describe('post validation', () => {
     ).toEqual({ status: 'DRAFT', postType: 'IMAGE', format: 'SQUARE' });
     expect(() => parseUpdatePost({ postType: 'VIDEO' })).toThrow();
   });
+  it('preserves explicitly cleared post fields and rejects empty hashtags', () => {
+    expect(
+      parseUpdatePost({
+        title: null,
+        caption: null,
+        callToAction: null,
+        scheduledAt: null,
+      }),
+    ).toEqual({
+      title: null,
+      caption: null,
+      callToAction: null,
+      scheduledAt: null,
+    });
+    expect(() => parseUpdatePost({ hashtags: [''] })).toThrow(
+      'Invalid hashtags',
+    );
+  });
 });
