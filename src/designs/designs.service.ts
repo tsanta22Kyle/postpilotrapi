@@ -12,7 +12,7 @@ import type { DesignInput } from './design-input.js';
 type JsonValue =
   string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
-/** Lock referenced assets in a stable order and avoid duplicate checks. */
+/** List referenced asset IDs once, in a stable order for subsequent locks. */
 function referencedAssetIds(input: DesignInput): string[] {
   return [
     ...new Set(
@@ -23,12 +23,14 @@ function referencedAssetIds(input: DesignInput): string[] {
   ].sort();
 }
 
+/** Manage versioned, layered designs for posts the user may access. */
 @Injectable()
 export class DesignsService {
   constructor(
     private readonly repository: DesignsRepository,
     private readonly brands: BrandsService,
   ) {}
+  /** Lock the post after checking brand access and hide unauthorized IDs. */
   private async withPost<T>(
     subject: string,
     postId: string,
@@ -53,6 +55,7 @@ export class DesignsService {
       throw error;
     }
   }
+  /** Map a stored design version to the API response. */
   private map(
     doc: { id: string; postId: string; updatedAt: Date },
     version: {
@@ -101,6 +104,7 @@ export class DesignsService {
     }
   }
 
+  /** Return the current design version for an authorized post. */
   get(subject: string, postId: string) {
     return this.withPost(subject, postId, async (tx) => {
       const doc = await this.repository.findDocument(tx, postId);
@@ -114,6 +118,7 @@ export class DesignsService {
       return this.map(doc, version);
     });
   }
+  /** Save a new version only if the supplied version is still current. */
   save(
     subject: string,
     postId: string,

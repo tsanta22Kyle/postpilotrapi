@@ -26,12 +26,14 @@ const layerTypes = [
   'EFFECT',
   'BRANDING',
 ];
+/** Require an object for a design document or layer property set. */
 function record(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input))
     throw new BadRequestException('Invalid design document');
   return input as Record<string, unknown>;
 }
 
+/** Parse the required strong version ETag used for optimistic concurrency. */
 export function parseIfMatch(header: unknown): number {
   if (header === undefined)
     throw new HttpException(
