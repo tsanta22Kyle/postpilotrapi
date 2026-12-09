@@ -73,6 +73,16 @@ function validatePlanningText(value: Record<string, unknown>): void {
       throw new BadRequestException(`Invalid ${key}`);
 }
 
+/** Reject invalid or duplicate item identifiers and record valid identifiers. */
+function validatePlanningId(value: unknown, ids: Set<string>): void {
+  if (
+    value !== undefined &&
+    (typeof value !== 'string' || !isUuid(value) || ids.has(value))
+  )
+    throw new BadRequestException('Invalid planning item ID');
+  if (typeof value === 'string') ids.add(value);
+}
+
 /** Validate platform, optional content type and identifier uniqueness. */
 function validatePlanningDestination(
   value: Record<string, unknown>,
@@ -86,12 +96,7 @@ function validatePlanningDestination(
       !contentTypes.includes(value.contentType))
   )
     throw new BadRequestException('Invalid content type');
-  if (
-    value.id !== undefined &&
-    (typeof value.id !== 'string' || !isUuid(value.id) || ids.has(value.id))
-  )
-    throw new BadRequestException('Invalid planning item ID');
-  if (typeof value.id === 'string') ids.add(value.id);
+  validatePlanningId(value.id, ids);
 }
 
 /** Validate a planning item and reject duplicate identifiers. */
