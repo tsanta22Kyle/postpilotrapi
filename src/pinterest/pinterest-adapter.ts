@@ -153,6 +153,37 @@ function validateBoardOptions(options: {
     throw new PinterestFailure('INVALID_INPUT', false);
 }
 
+/** Parse a bounded retry delay without treating malformed headers as a delay. */
+function parseRetryAfter(response: Response): number | undefined {
+  const value = response.headers.get('retry-after');
+  const seconds = value && /^\d+$/.test(value) ? Number(value) : undefined;
+  return seconds !== undefined &&
+    Number.isSafeInteger(seconds) &&
+    seconds > 0 &&
+    seconds <= 86400
+    ? seconds
+    : undefined;
+}
+
+/** Validate one Pinterest board page before returning its boards and cursor. */
+function parseBoardPage(result: Record<string, unknown>): {
+  items: PinterestBoard[];
+  bookmark: string | null;
+} {
+  if (
+    !Array.isArray(result.items) ||
+    result.items.length > 250 ||
+    (result.bookmark !== null &&
+      result.bookmark !== undefined &&
+      (typeof result.bookmark !== 'string' || result.bookmark.length > 4096))
+  )
+    throw new PinterestFailure('UNAVAILABLE', false);
+  return {
+    items: result.items.map(parseBoard),
+    bookmark: (result.bookmark as string | null | undefined) ?? null,
+  };
+}
+
 /** Validate and map the provider account returned after authorization. */
 function parseAccount(account: Record<string, unknown>): {
   providerAccountId: string;
@@ -224,15 +255,7 @@ export class PinterestAdapter implements SocialProvider {
   }
   /** Classify an unsuccessful response without retrying uncertain effects. */
   private rejectResponse(response: Response, effect: boolean): never {
-    const value = response.headers.get('retry-after');
-    const seconds = value && /^\d+$/.test(value) ? Number(value) : undefined;
-    const retryAfter =
-      seconds !== undefined &&
-      Number.isSafeInteger(seconds) &&
-      seconds > 0 &&
-      seconds <= 86400
-        ? seconds
-        : undefined;
+    const retryAfter = parseRetryAfter(response);
     if (response.status === 401 || response.status === 403)
       throw new PinterestFailure('UNAUTHORIZED', false);
     if (response.status === 429)
@@ -366,19 +389,7 @@ export class PinterestAdapter implements SocialProvider {
       method: 'GET',
       headers: accessHeader(accessToken),
     });
-    if (
-      !Array.isArray(result.items) ||
-      result.items.length > 250 ||
-      (result.bookmark !== null &&
-        result.bookmark !== undefined &&
-        (typeof result.bookmark !== 'string' || result.bookmark.length > 4096))
-    )
-      throw new PinterestFailure('UNAVAILABLE', false);
-    const items = result.items.map(parseBoard);
-    return {
-      items,
-      bookmark: (result.bookmark as string | null | undefined) ?? null,
-    };
+    return parseBoardPage(result);
   }
   /** Validate optional public text and destination link. */
   private hasInvalidOptionalPublicationFields(
