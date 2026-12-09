@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified active cleanup job validation.
+
 - Documented generation request validation and defaulting rules.
 
 - Isolated validation of short-lived Facebook Page selection credentials.

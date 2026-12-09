@@ -6,6 +6,25 @@ import {
 } from '@nestjs/common';
 import { AssetsWorkerRepository } from './assets-worker.repository.js';
 
+/** A live cleanup intent must refer to this asset and remain actionable. */
+function isActiveCleanupJob(
+  job: {
+    queue: string;
+    operation: string;
+    recordId: string;
+    status: string;
+  } | null,
+  assetId: string,
+): boolean {
+  return Boolean(
+    job &&
+    job.queue === 'assets' &&
+    job.operation === 'cleanup' &&
+    job.recordId === assetId &&
+    ['PENDING', 'RUNNING', 'CANCEL_REQUESTED'].includes(job.status),
+  );
+}
+
 /** Recover tombstones whose last cleanup exhausted retries or lost its durable intent. */
 @Injectable()
 export class AssetsCleanupRecovery
@@ -24,14 +43,7 @@ export class AssetsCleanupRecovery
       const job = asset.cleanupJobId
         ? await this.repository.findJob(tx, asset.cleanupJobId)
         : null;
-      if (
-        job &&
-        job.queue === 'assets' &&
-        job.operation === 'cleanup' &&
-        job.recordId === asset.id &&
-        ['PENDING', 'RUNNING', 'CANCEL_REQUESTED'].includes(job.status)
-      )
-        return false;
+      if (isActiveCleanupJob(job, asset.id)) return false;
       await this.repository.scheduleCleanup(tx, asset.id, 1);
       return true;
     });
