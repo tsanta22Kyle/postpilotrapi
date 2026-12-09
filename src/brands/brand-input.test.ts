@@ -21,6 +21,7 @@ describe('brand input', () => {
     expect(() => parsePagination('bad', '20')).toThrow();
     expect(() => parsePagination(undefined, '101')).toThrow();
     expect(parsePagination(undefined, undefined)).toEqual({
+      // skipcq: JS-W1042
       limit: 20,
       cursor: undefined,
     });

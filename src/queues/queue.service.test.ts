@@ -88,11 +88,11 @@ describe('durable queue producer', () => {
       [1, nextId],
     ]);
     await service.reconcile(1);
-    expect(store.listRecoverable).toHaveBeenLastCalledWith(1, undefined);
+    expect(store.listRecoverable).toHaveBeenLastCalledWith(1, undefined); // skipcq: JS-W1042
   });
   it('replaces a terminal Redis job when PostgreSQL still marks it pending', async () => {
     const { store, queue, service } = setup();
-    const remove = vi.fn().mockResolvedValue(undefined);
+    const remove = vi.fn().mockResolvedValue(undefined); // skipcq: JS-W1042
     queue.getJob.mockResolvedValue({
       getState: vi.fn().mockResolvedValue('failed'),
       remove,
@@ -107,7 +107,7 @@ describe('durable queue producer', () => {
   });
   it('signals cancellation before removing waiting jobs', async () => {
     const { store, queue, service } = setup();
-    const remove = vi.fn().mockResolvedValue(undefined);
+    const remove = vi.fn().mockResolvedValue(undefined); // skipcq: JS-W1042
     queue.getJob.mockResolvedValue({
       getState: vi.fn().mockResolvedValue('delayed'),
       remove,

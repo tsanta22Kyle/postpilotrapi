@@ -42,7 +42,7 @@ function setup(handler?: QueueHandler) {
 
 describe('durable job execution', () => {
   it('marks success only after a matching handler finishes', async () => {
-    const run = vi.fn().mockResolvedValue(undefined);
+    const run = vi.fn().mockResolvedValue(undefined); // skipcq: JS-W1042
     const { store, execution } = setup({
       queue: 'ai',
       operation: 'generate-post',
@@ -123,7 +123,7 @@ describe('durable job execution', () => {
     const { store, execution } = setup({
       queue: 'ai',
       operation: 'generate-post',
-      run: vi.fn().mockResolvedValue(undefined),
+      run: vi.fn().mockResolvedValue(undefined), // skipcq: JS-W1042
     });
     store.complete.mockRejectedValue(new Error('database-secret'));
     await expect(execution.execute('ai', bullJob as never)).rejects.toThrow(

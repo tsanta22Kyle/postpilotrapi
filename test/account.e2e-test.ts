@@ -49,7 +49,7 @@ describe('identity webhook HTTP', () => {
     await app.close();
   });
   it('rejects a modified body and acknowledges a valid signed event only after persistence', async () => {
-    const receive = vi.fn().mockResolvedValue(undefined);
+    const receive = vi.fn().mockResolvedValue(undefined); // skipcq: JS-W1042
     const module = await Test.createTestingModule({
       controllers: [AccountController],
       providers: [

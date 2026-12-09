@@ -3,8 +3,8 @@ import { QueueWorkersLifecycle } from './queue-workers.js';
 
 describe('BullMQ workers', () => {
   it('starts four workers with persistent Redis connections, dispatches jobs and closes on shutdown', async () => {
-    const execution = { execute: vi.fn().mockResolvedValue(undefined) };
-    const close = vi.fn().mockResolvedValue(undefined);
+    const execution = { execute: vi.fn().mockResolvedValue(undefined) }; // skipcq: JS-W1042
+    const close = vi.fn().mockResolvedValue(undefined); // skipcq: JS-W1042
     const factory = vi.fn().mockImplementation(() => ({ on: vi.fn(), close }));
     const workers = new QueueWorkersLifecycle(
       { getOrThrow: () => 'redis://localhost:6379/0' } as never,
@@ -30,7 +30,7 @@ describe('BullMQ workers', () => {
     expect(close).toHaveBeenCalledTimes(4);
   });
   it('closes previously created workers if startup fails', async () => {
-    const close = vi.fn().mockResolvedValue(undefined);
+    const close = vi.fn().mockResolvedValue(undefined); // skipcq: JS-W1042
     const factory = vi
       .fn()
       .mockImplementationOnce(() => ({ on: vi.fn(), close }))

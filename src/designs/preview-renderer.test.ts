@@ -58,7 +58,7 @@ describe('design preview renderer', () => {
       height: 16,
       mimeType: 'image/webp',
     });
-    expect(readAsset).toHaveBeenCalledWith(assetId, undefined);
+    expect(readAsset).toHaveBeenCalledWith(assetId, undefined); // skipcq: JS-W1042
     const pixels = await sharp(result.bytes)
       .raw()
       .toBuffer({ resolveWithObject: true });

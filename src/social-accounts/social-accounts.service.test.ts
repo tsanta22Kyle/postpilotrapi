@@ -3,7 +3,7 @@ import { SocialAccountsService } from './social-accounts.service.js';
 
 describe('social OAuth cleanup', () => {
   it('asks the repository to remove expired records', async () => {
-    const purgeExpired = vi.fn().mockResolvedValue(undefined);
+    const purgeExpired = vi.fn().mockResolvedValue(undefined); // skipcq: JS-W1042
     const settings: Record<string, string> = {
       SOCIAL_TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'),
       SOCIAL_OAUTH_CALLBACK_URL: 'https://api.example/callback',

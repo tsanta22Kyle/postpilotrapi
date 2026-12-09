@@ -11,7 +11,7 @@ function setup() {
     attemptNumber: 1,
     maxAttempts: 5,
     signal: new AbortController().signal,
-    checkpoint: vi.fn().mockResolvedValue(undefined),
+    checkpoint: vi.fn().mockResolvedValue(undefined), // skipcq: JS-W1042
   };
   const work = {
     jobId: id,
@@ -25,7 +25,7 @@ function setup() {
   const gateway = {
     load: vi.fn().mockResolvedValue(work),
     readAsset: vi.fn(),
-    commit: vi.fn().mockResolvedValue(undefined),
+    commit: vi.fn().mockResolvedValue(undefined), // skipcq: JS-W1042
   };
   return {
     context,

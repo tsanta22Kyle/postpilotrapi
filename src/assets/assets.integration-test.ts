@@ -60,7 +60,7 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
           if (ref.variant === 'original') originalVersions.clear();
         }),
     };
-    const schedule = vi.fn().mockResolvedValue(undefined);
+    const schedule = vi.fn().mockResolvedValue(undefined); // skipcq: JS-W1042
     const service = new AssetsService(
       brands,
       storage as never,
@@ -107,7 +107,7 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
         attemptNumber: 1,
         maxAttempts: 5,
         signal: new AbortController().signal,
-        checkpoint: vi.fn().mockResolvedValue(undefined),
+        checkpoint: vi.fn().mockResolvedValue(undefined), // skipcq: JS-W1042
       };
       await processor.process(ctx);
       const asset = await service.get(owner, brand.id, created.asset.id);
@@ -241,7 +241,7 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
       head: vi.fn().mockResolvedValue(null),
       createReadUrl: vi.fn(),
     };
-    const schedule = vi.fn().mockResolvedValue(undefined);
+    const schedule = vi.fn().mockResolvedValue(undefined); // skipcq: JS-W1042
     const service = new AssetsService(
       brands,
       storage as never,
@@ -362,7 +362,7 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
     const service = new AssetsService(
       brands,
       storage as never,
-      { schedule: vi.fn().mockResolvedValue(undefined) } as never,
+      { schedule: vi.fn().mockResolvedValue(undefined) } as never, // skipcq: JS-W1042
       new AssetsRepository(),
     );
     const processor = new AssetsProcessor(
@@ -407,7 +407,7 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
         attemptNumber: 5,
         maxAttempts: 5,
         signal: new AbortController().signal,
-        checkpoint: vi.fn().mockResolvedValue(undefined),
+        checkpoint: vi.fn().mockResolvedValue(undefined), // skipcq: JS-W1042
       };
       await expect(processor.process(ctx)).rejects.toThrow();
       expect(

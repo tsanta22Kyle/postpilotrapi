@@ -62,6 +62,7 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented test-only analyzer exceptions where explicit undefined arguments exercise an API contract or satisfy mock typing.
 - Added explicit persisted-job and cleanup-record assertions to asset integration tests before using their identifiers.
 - Added explicit OAuth state and encrypted credential assertions in social-account integration tests.
 - Asserted pagination cursors and account records explicitly in brand and campaign integration tests.

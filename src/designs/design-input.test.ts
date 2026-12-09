@@ -17,7 +17,7 @@ describe('design document input', () => {
     ).toMatchObject({ width: 1080, height: 1080, layers: [layer] });
     expect(parseIfMatch('"0"')).toBe(0);
     expect(parseIfMatch('"123"')).toBe(123);
-    expect(() => parseIfMatch(undefined)).toThrow();
+    expect(() => parseIfMatch(undefined)).toThrow(); // skipcq: JS-W1042
     expect(() => parseIfMatch('*')).toThrow();
   });
   it('rejects duplicate IDs, duplicate order, invalid layers and bounds', () => {

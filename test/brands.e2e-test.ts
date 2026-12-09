@@ -7,7 +7,7 @@ import { BrandsService } from '../src/brands/brands.service.js';
 describe('brands HTTP', () => {
   it('validates brand bodies and returns the documented create and archive statuses', async () => {
     const create = vi.fn().mockResolvedValue({ id: 'brand-id', name: 'Brand' });
-    const archive = vi.fn().mockResolvedValue(undefined);
+    const archive = vi.fn().mockResolvedValue(undefined); // skipcq: JS-W1042
     const module = await Test.createTestingModule({
       controllers: [BrandsController],
       providers: [{ provide: BrandsService, useValue: { create, archive } }],

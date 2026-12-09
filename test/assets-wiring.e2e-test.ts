@@ -28,11 +28,11 @@ describe('opt-in assets module wiring', () => {
     const queue = {
       add: vi.fn(),
       getJob: vi.fn(),
-      close: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined), // skipcq: JS-W1042
     };
     const factory = vi.fn(() => ({
       on: vi.fn(),
-      close: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined), // skipcq: JS-W1042
     }));
     const builder = Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(QUEUE_STORE)

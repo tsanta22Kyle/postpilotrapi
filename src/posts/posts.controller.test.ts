@@ -7,7 +7,7 @@ import { PostsService } from './posts.service.js';
 describe('posts HTTP', () => {
   it('validates request bodies and returns created and deleted statuses', async () => {
     const create = vi.fn().mockResolvedValue({ id: 'post-id' }),
-      remove = vi.fn().mockResolvedValue(undefined);
+      remove = vi.fn().mockResolvedValue(undefined); // skipcq: JS-W1042
     const module = await Test.createTestingModule({
       controllers: [PostsController],
       providers: [
