@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented linkedin provider asynchronous error contracts.
+
 - Documented instagram provider asynchronous error contracts.
 
 - Documented Facebook provider asynchronous error contracts.

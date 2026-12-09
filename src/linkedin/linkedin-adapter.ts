@@ -49,6 +49,7 @@ export class LinkedInAdapter implements SocialProvider {
     )
       throw new Error('Invalid LinkedIn configuration');
   }
+  // Preserve asynchronous rejection for provider input errors. skipcq: JS-0116
   async authorizationUrl(input: {
     state: string;
     codeChallenge: string;
