@@ -45,6 +45,23 @@ function check(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
 }
 
+/** Reject records belonging to a different account before using quota data. */
+function assertAccountIsolation(rows: QuotaRecord[], accountId: string): void {
+  if (rows.some((row) => row.accountId !== accountId))
+    throw new Error('Invalid quota store isolation');
+}
+
+/** Include current reservations and posts already consumed in this month. */
+function occupiedPostIds(rows: QuotaRecord[], period: string): string[] {
+  return rows
+    .filter(
+      (row) =>
+        row.state === 'RESERVED' ||
+        (row.state === 'CONSUMED' && row.period === period),
+    )
+    .map((row) => row.postId);
+}
+
 /** Add pending destinations without reopening a completed publication. */
 function addPendingDestinations(
   record: QuotaRecord,
@@ -88,8 +105,7 @@ export class QuotaCoordinator {
     await this.store.transaction(accountId, async (tx) => {
       const account = await tx.account(),
         rows = await tx.records();
-      if (rows.some((row) => row.accountId !== accountId))
-        throw new Error('Invalid quota store isolation');
+      assertAccountIsolation(rows, accountId);
       const period = freezeFirstSuccess(
         postId,
         tx.now(),
@@ -105,13 +121,7 @@ export class QuotaCoordinator {
           .allowed,
         'Platform limit reached',
       );
-      const occupied = rows
-        .filter(
-          (row) =>
-            row.state === 'RESERVED' ||
-            (row.state === 'CONSUMED' && row.period === period),
-        )
-        .map((row) => row.postId);
+      const occupied = occupiedPostIds(rows, period);
       if (existing?.state !== 'CONSUMED')
         check(
           canUsePosts(this.config, account.plan, occupied, [postId]).allowed,
@@ -156,8 +166,7 @@ export class QuotaCoordinator {
       if (succeededAt && succeededAt > tx.now())
         throw new Error('Success time is in the future');
       const rows = await tx.records();
-      if (rows.some((row) => row.accountId !== accountId))
-        throw new Error('Invalid quota store isolation');
+      assertAccountIsolation(rows, accountId);
       const record = rows.find((row) => row.postId === postId),
         destination = record?.destinations.find(
           (item) => item.id === destinationId,

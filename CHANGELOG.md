@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated quota isolation and consumed post checks.
+
 - Clarified asset identifiers, derivatives and missing object handling.
 
 - Clarified uploaded object and cleanup intent checks.
