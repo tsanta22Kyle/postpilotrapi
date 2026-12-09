@@ -119,26 +119,21 @@ function validateDestinationOption(
   validateTikTokOption(option);
 }
 
-export function validateSchedule(input: unknown): ScheduleInput {
+/** Validate a non-empty set of distinct social account identifiers. */
+function parseDestinationIds(value: unknown): string[] {
   if (
-    !object(input) ||
-    !allowed(input, [
-      'socialAccountIds',
-      'scheduledAt',
-      'captionOverride',
-      'destinationOptions',
-    ])
+    !Array.isArray(value) ||
+    value.length < 1 ||
+    value.length > 100 ||
+    value.some((id) => typeof id !== 'string' || !isUuid(id)) ||
+    new Set(value).size !== value.length
   )
     return fail();
-  const ids = input.socialAccountIds;
-  if (
-    !Array.isArray(ids) ||
-    ids.length < 1 ||
-    ids.length > 100 ||
-    ids.some((id) => typeof id !== 'string' || !isUuid(id)) ||
-    new Set(ids).size !== ids.length
-  )
-    return fail();
+  return value;
+}
+
+/** Parse the scheduled instant and validate an optional caption override. */
+function parseScheduledAt(input: Record<string, unknown>): Date {
   if (
     typeof input.scheduledAt !== 'string' ||
     !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(
@@ -154,6 +149,23 @@ export function validateSchedule(input: unknown): ScheduleInput {
         input.captionOverride.length > 63206))
   )
     return fail();
+  return scheduledAt;
+}
+
+/** Validate the schedule and destination choices supplied by the caller. */
+export function validateSchedule(input: unknown): ScheduleInput {
+  if (
+    !object(input) ||
+    !allowed(input, [
+      'socialAccountIds',
+      'scheduledAt',
+      'captionOverride',
+      'destinationOptions',
+    ])
+  )
+    return fail();
+  const ids = parseDestinationIds(input.socialAccountIds);
+  const scheduledAt = parseScheduledAt(input);
   const options = input.destinationOptions ?? [];
   if (!Array.isArray(options) || options.length > ids.length) return fail();
   const seen = new Set<string>();
