@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated Instagram response decoding.
+
 - Separated generation target layer validation.
 
 - Separated Observe and Supabase configuration checks.

@@ -133,6 +133,24 @@ function assertContainerReady(status: string): void {
   if (status !== 'FINISHED') throw new InstagramFailure('REJECTED');
 }
 
+/** Decode an object response while preserving uncertain mutation outcomes. */
+async function parseResponseBody(
+  response: Response,
+  mutating: boolean,
+): Promise<Record<string, unknown>> {
+  try {
+    const value: unknown = await response.json();
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      throw new Error();
+    return value as Record<string, unknown>;
+  } catch {
+    throw new InstagramFailure(
+      mutating ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+      !mutating,
+    );
+  }
+}
+
 /** Isolated adapter: callers must persist container IDs before attempting publication. */
 export class InstagramAdapter implements SocialProvider {
   constructor(
@@ -301,17 +319,7 @@ export class InstagramAdapter implements SocialProvider {
       );
     }
     this.validateResponse(response, mutating);
-    try {
-      const value: unknown = await response.json();
-      if (!value || typeof value !== 'object' || Array.isArray(value))
-        throw new Error();
-      return value as Record<string, unknown>;
-    } catch {
-      throw new InstagramFailure(
-        mutating ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
-        !mutating,
-      );
-    }
+    return parseResponseBody(response, mutating);
   }
   /** Require a permitted HTTPS host before Instagram fetches an image. */
   private validateImageUrl(imageUrl: string): void {
