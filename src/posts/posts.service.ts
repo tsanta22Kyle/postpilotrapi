@@ -130,7 +130,7 @@ export class PostsService {
       };
     });
   }
-  async get(subject: string, id: string) {
+  get(subject: string, id: string) {
     return this.withPost(subject, id, async (tx, brandId) => {
       const post = await this.repository.find(tx, id, brandId);
       if (!post) throw new NotFoundException('Post not found');
@@ -138,7 +138,7 @@ export class PostsService {
       return this.map(post, design?.id ?? null);
     });
   }
-  async update(subject: string, id: string, input: UpdatePostInput) {
+  update(subject: string, id: string, input: UpdatePostInput) {
     return this.withPost(subject, id, async (tx, brandId) => {
       const current = await this.repository.lock(tx, id, brandId);
       if (!current) throw new NotFoundException('Post not found');
@@ -171,7 +171,7 @@ export class PostsService {
       return this.map(post, design?.id ?? null);
     });
   }
-  async delete(subject: string, id: string) {
+  delete(subject: string, id: string) {
     return this.withPost(subject, id, async (tx, brandId) => {
       const post = await this.repository.lock(tx, id, brandId);
       if (!post) throw new NotFoundException('Post not found');
