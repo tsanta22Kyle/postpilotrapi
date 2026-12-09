@@ -30,6 +30,7 @@ export interface CampaignInput {
   postsTarget?: number | null;
 }
 
+/** Reject a campaign whose end precedes its start. */
 export function validateDateRange(
   start?: string | null,
   end?: string | null,
@@ -40,6 +41,7 @@ export function validateDateRange(
     );
 }
 
+/** Restrict fields and require a valid brand when creating a campaign. */
 function validateCampaignKeys(
   value: Record<string, unknown>,
   create: boolean,
@@ -64,6 +66,7 @@ function validateCampaignKeys(
     throw new BadRequestException('Invalid brandId');
 }
 
+/** Check the campaign name, objective and optional brief. */
 function validateCampaignText(
   value: Record<string, unknown>,
   create: boolean,
@@ -81,6 +84,16 @@ function validateCampaignText(
   }
 }
 
+/** Check that platforms are supported, non-empty and unique. */
+function hasValidPlatforms(platformList: string[]): boolean {
+  return (
+    platformList.length > 0 &&
+    new Set(platformList).size === platformList.length &&
+    platformList.every((platform) => platforms.includes(platform))
+  );
+}
+
+/** Validate the lists of target audiences and social platforms. */
 function validateCampaignLists(
   value: Record<string, unknown>,
   create: boolean,
@@ -92,15 +105,13 @@ function validateCampaignLists(
       !Array.isArray(field) ||
       field.length > 100 ||
       field.some((item) => typeof item !== 'string' || item.length > 2000) ||
-      (key === 'platforms' &&
-        (!field.length ||
-          new Set(field).size !== field.length ||
-          field.some((item) => !platforms.includes(item))))
+      (key === 'platforms' && !hasValidPlatforms(field))
     )
       throw new BadRequestException(`Invalid ${key}`);
   }
 }
 
+/** Check calendar dates and allow clearing dates on update. */
 function validateCampaignDates(
   value: Record<string, unknown>,
   create: boolean,
@@ -118,6 +129,7 @@ function validateCampaignDates(
   }
 }
 
+/** Check the optional target number of posts. */
 function validatePostsTarget(
   value: Record<string, unknown>,
   create: boolean,
@@ -132,6 +144,7 @@ function validatePostsTarget(
     throw new BadRequestException('Invalid postsTarget');
 }
 
+/** Validate campaign fields and apply creation defaults. */
 export function parseCampaignInput(
   body: unknown,
   create: boolean,
