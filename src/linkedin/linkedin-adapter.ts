@@ -78,6 +78,67 @@ function assertLinkedInProfile(
     throw new LinkedInFailure('REJECTED', false);
 }
 
+/** Reject images that exceed LinkedIn's supported type and size limits. */
+function validateUploadImage(
+  image: NonNullable<LinkedInPublication['image']>,
+): void {
+  if (
+    !['image/jpeg', 'image/png', 'image/gif'].includes(image.mimeType) ||
+    !Number.isSafeInteger(image.width) ||
+    !Number.isSafeInteger(image.height) ||
+    image.width < 1 ||
+    image.height < 1 ||
+    image.width * image.height >= 36152320 ||
+    !image.bytes.length ||
+    image.bytes.length > 20 * 1024 * 1024
+  )
+    throw new LinkedInFailure('INVALID_INPUT', false);
+}
+
+/** Restrict the provider-issued upload URL to LinkedIn's upload endpoint. */
+function parseUploadUrl(value: string): URL {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new LinkedInFailure('REJECTED', false);
+  }
+  if (
+    url.protocol !== 'https:' ||
+    url.hostname !== 'www.linkedin.com' ||
+    url.port ||
+    !url.pathname.startsWith('/dms-uploads/') ||
+    url.username ||
+    url.password
+  )
+    throw new LinkedInFailure('REJECTED', false);
+  return url;
+}
+
+/** Validate the author and text before making any publication request. */
+function validatePublication(input: LinkedInPublication): void {
+  if (
+    !/^[A-Za-z0-9_-]{1,256}$/.test(input.accountId) ||
+    !input.accessToken ||
+    typeof input.text !== 'string' ||
+    input.text.length > 3000 ||
+    (!input.text.trim() && !input.image)
+  )
+    throw new LinkedInFailure('INVALID_INPUT', false);
+}
+
+/** Verify the created post identifier before returning a permanent link. */
+function parsePublishedPostId(response: Response): string {
+  const id = response.headers.get('x-restli-id');
+  if (
+    response.status !== 201 ||
+    !id ||
+    !/^urn:li:(?:share|ugcPost):[0-9]+$/.test(id)
+  )
+    throw new LinkedInFailure('UNKNOWN_OUTCOME', false);
+  return id;
+}
+
 /** The caller must persist dispatch/attempt state and prevent duplicate or uncertain sends. */
 export class LinkedInAdapter implements SocialProvider {
   constructor(
@@ -214,17 +275,7 @@ export class LinkedInAdapter implements SocialProvider {
     author: string,
     accessToken: string,
   ): Promise<string> {
-    if (
-      !['image/jpeg', 'image/png', 'image/gif'].includes(image.mimeType) ||
-      !Number.isSafeInteger(image.width) ||
-      !Number.isSafeInteger(image.height) ||
-      image.width < 1 ||
-      image.height < 1 ||
-      image.width * image.height >= 36152320 ||
-      !image.bytes.length ||
-      image.bytes.length > 20 * 1024 * 1024
-    )
-      throw new LinkedInFailure('INVALID_INPUT', false);
+    validateUploadImage(image);
     const response = await this.request(
       'https://api.linkedin.com/rest/images?action=initializeUpload',
       {
@@ -245,21 +296,7 @@ export class LinkedInAdapter implements SocialProvider {
       !/^urn:li:image:[A-Za-z0-9_-]+$/.test(payload.value.image)
     )
       throw new LinkedInFailure('REJECTED', false);
-    let uploadUrl: URL;
-    try {
-      uploadUrl = new URL(payload.value.uploadUrl);
-    } catch {
-      throw new LinkedInFailure('REJECTED', false);
-    }
-    if (
-      uploadUrl.protocol !== 'https:' ||
-      uploadUrl.hostname !== 'www.linkedin.com' ||
-      uploadUrl.port ||
-      !uploadUrl.pathname.startsWith('/dms-uploads/') ||
-      uploadUrl.username ||
-      uploadUrl.password
-    )
-      throw new LinkedInFailure('REJECTED', false);
+    const uploadUrl = parseUploadUrl(payload.value.uploadUrl);
     await this.request(uploadUrl.toString(), {
       method: 'PUT',
       headers: {
@@ -274,14 +311,7 @@ export class LinkedInAdapter implements SocialProvider {
   async publish(
     input: LinkedInPublication,
   ): Promise<{ providerPostId: string; permalink: string }> {
-    if (
-      !/^[A-Za-z0-9_-]{1,256}$/.test(input.accountId) ||
-      !input.accessToken ||
-      typeof input.text !== 'string' ||
-      input.text.length > 3000 ||
-      (!input.text.trim() && !input.image)
-    )
-      throw new LinkedInFailure('INVALID_INPUT', false);
+    validatePublication(input);
     const author = `urn:li:person:${input.accountId}`;
     let imageId: string | undefined;
     if (input.image)
@@ -308,13 +338,7 @@ export class LinkedInAdapter implements SocialProvider {
       },
       true,
     );
-    const id = response.headers.get('x-restli-id');
-    if (
-      response.status !== 201 ||
-      !id ||
-      !/^urn:li:(?:share|ugcPost):[0-9]+$/.test(id)
-    )
-      throw new LinkedInFailure('UNKNOWN_OUTCOME', false);
+    const id = parsePublishedPostId(response);
     return {
       providerPostId: id,
       permalink: `https://www.linkedin.com/feed/update/${id}/`,

@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated LinkedIn upload, publication and response checks.
+
 - Clarified Facebook response decoding and retry handling.
 
 - Separated design layer content and asset validation.
