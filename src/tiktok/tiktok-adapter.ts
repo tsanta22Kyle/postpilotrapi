@@ -340,13 +340,9 @@ export class TikTokAdapter implements SocialProvider {
     );
   }
 
-  async publishPhoto(
-    input: PhotoPublication,
-  ): Promise<{ publishId: string; status: 'PROCESSING' }> {
-    if (
-      !input ||
-      !string(input.confirmedCreatorUsername, 255) ||
-      !privacy.includes(input.privacyLevel) ||
+  /** Require explicit consent and consistent commercial-content disclosures. */
+  private invalidPublicationChoices(input: PhotoPublication): boolean {
+    return (
       [
         'disableComment',
         'autoAddMusic',
@@ -355,13 +351,25 @@ export class TikTokAdapter implements SocialProvider {
         'commercialContent',
         'isAigc',
         'brandedPolicyConfirmed',
-      ].some((k) => typeof input[k as keyof PhotoPublication] !== 'boolean') ||
+      ].some(
+        (key) => typeof input[key as keyof PhotoPublication] !== 'boolean',
+      ) ||
       input.consentConfirmed !== true ||
       input.musicUsageConfirmed !== true ||
       input.commercialContent !== (input.brandContent || input.brandOrganic) ||
       (input.brandContent &&
-        (!input.brandedPolicyConfirmed ||
-          input.privacyLevel === 'SELF_ONLY')) ||
+        (!input.brandedPolicyConfirmed || input.privacyLevel === 'SELF_ONLY'))
+    );
+  }
+
+  async publishPhoto(
+    input: PhotoPublication,
+  ): Promise<{ publishId: string; status: 'PROCESSING' }> {
+    if (
+      !input ||
+      !string(input.confirmedCreatorUsername, 255) ||
+      !privacy.includes(input.privacyLevel) ||
+      this.invalidPublicationChoices(input) ||
       !Array.isArray(input.photos) ||
       input.photos.length < 1 ||
       input.photos.length > 35 ||

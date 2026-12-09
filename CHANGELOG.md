@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Isolated TikTok consent and commercial disclosure checks.
+
 - Isolated TikTok photo media validation from publication setup.
 
 - Separated database and Supabase issuer startup configuration checks.
