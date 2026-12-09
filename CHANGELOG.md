@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Corrected the targeted pagination test exception for required undefined arguments.
+
 - Corrected targeted DeepSource exceptions for Nest dynamic module declarations.
 
 - Clarified publication destination validation and its error-only paths.

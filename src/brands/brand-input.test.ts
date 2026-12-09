@@ -20,8 +20,8 @@ describe('brand input', () => {
     expect(() => parseBrandInput({ role: 'OWNER' }, false)).toThrow();
     expect(() => parsePagination('bad', '20')).toThrow();
     expect(() => parsePagination(undefined, '101')).toThrow();
+    // Both arguments are required by the function signature. skipcq: JS-W1042
     expect(parsePagination(undefined, undefined)).toEqual({
-      // skipcq: JS-W1042
       limit: 20,
       cursor: undefined,
     });
