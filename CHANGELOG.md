@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Configured ECMAScript module parsing for repository analysis.
+
 - Separated LinkedIn token and profile validation.
 
 - Clarified Instagram Page selection and pagination.
