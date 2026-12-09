@@ -109,6 +109,20 @@ function isObjectNotFound(error: unknown): boolean {
   );
 }
 
+/** Collect versions only for the exact object key, never its neighbours. */
+function collectExactVersionIds(
+  items: Array<{ Key?: string; VersionId?: string }>,
+  key: string,
+  versions: Set<string>,
+): void {
+  for (const item of items) {
+    if (item.Key !== key) continue;
+    if (!item.VersionId)
+      throw new Error('Storage returned an object without a version ID');
+    versions.add(item.VersionId);
+  }
+}
+
 export class B2Storage {
   constructor(
     private readonly client: S3Client,
@@ -265,15 +279,11 @@ export class B2Storage {
         }),
         { abortSignal: signal },
       );
-      for (const item of [
-        ...(page.Versions ?? []),
-        ...(page.DeleteMarkers ?? []),
-      ]) {
-        if (item.Key !== key) continue;
-        if (!item.VersionId)
-          throw new Error('Storage returned an object without a version ID');
-        versions.add(item.VersionId);
-      }
+      collectExactVersionIds(
+        [...(page.Versions ?? []), ...(page.DeleteMarkers ?? [])],
+        key,
+        versions,
+      );
       if (!page.IsTruncated) {
         hasMore = false;
         continue;
