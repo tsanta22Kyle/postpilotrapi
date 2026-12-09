@@ -24,6 +24,30 @@ export interface B2StorageConfig {
   secretAccessKey: string;
 }
 
+/** Parse and restrict the endpoint before it can receive storage credentials. */
+function parseStorageEndpoint(config: B2StorageConfig): URL {
+  try {
+    return new URL(config.endpoint);
+  } catch {
+    throw new Error('Invalid B2 endpoint');
+  }
+}
+
+/** Ensure the storage endpoint is HTTPS and does not embed credentials or query data. */
+function validateStorageConfig(endpoint: URL, config: B2StorageConfig): void {
+  if (
+    endpoint.protocol !== 'https:' ||
+    endpoint.username ||
+    endpoint.password ||
+    endpoint.search ||
+    endpoint.hash ||
+    !config.region ||
+    !config.accessKeyId ||
+    !config.secretAccessKey
+  )
+    throw new Error('Invalid B2 configuration');
+}
+
 /** Object references must come from an authorized database record, never a client path. */
 export function assetObjectKey(ref: AssetObjectRef): string {
   if (
@@ -65,24 +89,10 @@ export class B2Storage {
       throw new Error('Invalid storage bucket');
   }
 
+  /** Build the S3-compatible client after validating connection settings. */
   static create(config: B2StorageConfig): B2Storage {
-    let endpoint: URL;
-    try {
-      endpoint = new URL(config.endpoint);
-    } catch {
-      throw new Error('Invalid B2 endpoint');
-    }
-    if (
-      endpoint.protocol !== 'https:' ||
-      endpoint.username ||
-      endpoint.password ||
-      endpoint.search ||
-      endpoint.hash ||
-      !config.region ||
-      !config.accessKeyId ||
-      !config.secretAccessKey
-    )
-      throw new Error('Invalid B2 configuration');
+    const endpoint = parseStorageEndpoint(config);
+    validateStorageConfig(endpoint, config);
     const client = new S3Client({
       endpoint: endpoint.toString(),
       region: config.region,
@@ -218,7 +228,6 @@ export class B2Storage {
     }
   }
 
-  /** The caller must block further upload/finalization and retry cleanup after presigned PUT expiry. */
   /** Collect exact-key versions before deleting any page of results. */
   private async listExactVersions(
     key: string,
@@ -266,6 +275,7 @@ export class B2Storage {
     return versions;
   }
 
+  /** The caller must block uploads and retry cleanup after presigned PUT expiry. */
   async deleteAllVersions(
     ref: AssetObjectRef,
     signal?: AbortSignal,
