@@ -61,6 +61,48 @@ function usage(input: unknown): Usage | undefined {
     out.outputTokens = value.output_tokens as number;
   return Object.keys(out).length ? out : undefined;
 }
+/** Check text request limits and prepare the output schema before calling OpenAI. */
+function validateTextRequest(
+  input: TextRequest,
+  validate: OutputValidator,
+): void {
+  if (input.maxInputBytes !== undefined) {
+    if (
+      !Number.isSafeInteger(input.maxInputBytes) ||
+      input.maxInputBytes < 1 ||
+      input.maxInputBytes > 1000000
+    )
+      throw new ProviderFailure('REJECTED');
+    try {
+      if (
+        Buffer.byteLength(input.prompt, 'utf8') +
+          Buffer.byteLength(JSON.stringify(input.outputSchema), 'utf8') >
+        input.maxInputBytes
+      )
+        throw new Error();
+    } catch {
+      throw new ProviderFailure('REJECTED');
+    }
+  }
+  if (
+    input.maxOutputTokens !== undefined &&
+    (!Number.isSafeInteger(input.maxOutputTokens) ||
+      input.maxOutputTokens < 1 ||
+      input.maxOutputTokens > 32768)
+  )
+    throw new ProviderFailure('REJECTED');
+  if (
+    !input.outputSchema ||
+    typeof input.outputSchema !== 'object' ||
+    Array.isArray(input.outputSchema)
+  )
+    throw new ProviderFailure('REJECTED');
+  try {
+    validate.prepare?.(input.outputSchema);
+  } catch {
+    throw new ProviderFailure('REJECTED');
+  }
+}
 /** Single-attempt calls: the caller owns durable state, budgets and ambiguous outcomes. */
 export class OpenAiProvider implements TextProvider, ImageProvider {
   constructor(
@@ -100,42 +142,7 @@ export class OpenAiProvider implements TextProvider, ImageProvider {
   }
   async generateText(input: TextRequest) {
     validateCommon(input);
-    if (input.maxInputBytes !== undefined) {
-      if (
-        !Number.isSafeInteger(input.maxInputBytes) ||
-        input.maxInputBytes < 1 ||
-        input.maxInputBytes > 1000000
-      )
-        throw new ProviderFailure('REJECTED');
-      try {
-        if (
-          Buffer.byteLength(input.prompt, 'utf8') +
-            Buffer.byteLength(JSON.stringify(input.outputSchema), 'utf8') >
-          input.maxInputBytes
-        )
-          throw new Error();
-      } catch {
-        throw new ProviderFailure('REJECTED');
-      }
-    }
-    if (
-      input.maxOutputTokens !== undefined &&
-      (!Number.isSafeInteger(input.maxOutputTokens) ||
-        input.maxOutputTokens < 1 ||
-        input.maxOutputTokens > 32768)
-    )
-      throw new ProviderFailure('REJECTED');
-    if (
-      !input.outputSchema ||
-      typeof input.outputSchema !== 'object' ||
-      Array.isArray(input.outputSchema)
-    )
-      throw new ProviderFailure('REJECTED');
-    try {
-      this.validate.prepare?.(input.outputSchema);
-    } catch {
-      throw new ProviderFailure('REJECTED');
-    }
+    validateTextRequest(input, this.validate);
     const result = await this.call(input.timeoutMs, (signal) =>
       this.client.responses.create(
         {

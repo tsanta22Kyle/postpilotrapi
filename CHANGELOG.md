@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated AI text request validation from provider invocation.
+
 - Clarified asset upload validation with named filename and image property checks.
 
 - Corrected the targeted pagination test exception for required undefined arguments.
