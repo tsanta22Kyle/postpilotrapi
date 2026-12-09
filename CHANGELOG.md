@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated Pinterest token and board validation.
+
 - Separated queue failure and cancellation handling.
 
 - Clarified durable job idempotency and cancellation decisions.

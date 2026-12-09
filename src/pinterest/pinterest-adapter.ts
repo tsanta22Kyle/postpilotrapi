@@ -71,6 +71,68 @@ function accessHeader(token: string): Record<string, string> {
   return { Authorization: `Bearer ${token}` };
 }
 
+/** Verify the access token, lifetime and scopes returned by Pinterest. */
+function assertTokenResponse(
+  result: Record<string, unknown>,
+): asserts result is Record<string, unknown> & {
+  access_token: string;
+  expires_in: number;
+  scope: string;
+} {
+  if (
+    typeof result.access_token !== 'string' ||
+    !result.access_token ||
+    typeof result.expires_in !== 'number' ||
+    !Number.isSafeInteger(result.expires_in) ||
+    result.expires_in <= 0 ||
+    result.expires_in > 315_576_000 ||
+    typeof result.scope !== 'string' ||
+    (result.refresh_token !== undefined &&
+      typeof result.refresh_token !== 'string')
+  )
+    throw new PinterestFailure('UNKNOWN_OUTCOME', false);
+}
+
+/** Validate a board received from Pinterest before exposing it to callers. */
+function parseBoard(entry: unknown): PinterestBoard {
+  if (!entry || typeof entry !== 'object')
+    throw new PinterestFailure('UNAVAILABLE', false);
+  const board = entry as Record<string, unknown>;
+  if (
+    typeof board.id !== 'string' ||
+    !ID.test(board.id) ||
+    typeof board.name !== 'string' ||
+    !board.name ||
+    board.name.length > 1024 ||
+    (board.privacy !== undefined && typeof board.privacy !== 'string')
+  )
+    throw new PinterestFailure('UNAVAILABLE', false);
+  return {
+    id: board.id,
+    name: board.name,
+    ...(typeof board.privacy === 'string' ? { privacy: board.privacy } : {}),
+  };
+}
+
+/** Validate pagination options before requesting boards from Pinterest. */
+function validateBoardOptions(options: {
+  pageSize?: number;
+  bookmark?: string;
+}): void {
+  if (
+    !options ||
+    (options.pageSize !== undefined &&
+      (!Number.isInteger(options.pageSize) ||
+        options.pageSize < 1 ||
+        options.pageSize > 250)) ||
+    (options.bookmark !== undefined &&
+      (typeof options.bookmark !== 'string' ||
+        !options.bookmark ||
+        options.bookmark.length > 4096))
+  )
+    throw new PinterestFailure('INVALID_INPUT', false);
+}
+
 /** The caller owns durable attempt state and must not replay unknown outcomes. */
 export class PinterestAdapter implements SocialProvider {
   constructor(
@@ -187,18 +249,7 @@ export class PinterestAdapter implements SocialProvider {
       },
       true,
     );
-    if (
-      typeof result.access_token !== 'string' ||
-      !result.access_token ||
-      typeof result.expires_in !== 'number' ||
-      !Number.isSafeInteger(result.expires_in) ||
-      result.expires_in <= 0 ||
-      result.expires_in > 315_576_000 ||
-      typeof result.scope !== 'string' ||
-      (result.refresh_token !== undefined &&
-        typeof result.refresh_token !== 'string')
-    )
-      throw new PinterestFailure('UNKNOWN_OUTCOME', false);
+    assertTokenResponse(result);
     const permissions = result.scope.split(/[\s,]+/).filter(Boolean);
     return {
       accessToken: result.access_token,
@@ -280,18 +331,7 @@ export class PinterestAdapter implements SocialProvider {
     accessToken: string,
     options: { pageSize?: number; bookmark?: string },
   ): Promise<{ items: PinterestBoard[]; bookmark: string | null }> {
-    if (
-      !options ||
-      (options.pageSize !== undefined &&
-        (!Number.isInteger(options.pageSize) ||
-          options.pageSize < 1 ||
-          options.pageSize > 250)) ||
-      (options.bookmark !== undefined &&
-        (typeof options.bookmark !== 'string' ||
-          !options.bookmark ||
-          options.bookmark.length > 4096))
-    )
-      throw new PinterestFailure('INVALID_INPUT', false);
+    validateBoardOptions(options);
     const url = new URL(`${API}/boards`);
     url.searchParams.set('page_size', String(options.pageSize ?? 25));
     if (options.bookmark) url.searchParams.set('bookmark', options.bookmark);
@@ -307,27 +347,7 @@ export class PinterestAdapter implements SocialProvider {
         (typeof result.bookmark !== 'string' || result.bookmark.length > 4096))
     )
       throw new PinterestFailure('UNAVAILABLE', false);
-    const items = result.items.map((entry: unknown): PinterestBoard => {
-      if (!entry || typeof entry !== 'object')
-        throw new PinterestFailure('UNAVAILABLE', false);
-      const board = entry as Record<string, unknown>;
-      if (
-        typeof board.id !== 'string' ||
-        !ID.test(board.id) ||
-        typeof board.name !== 'string' ||
-        !board.name ||
-        board.name.length > 1024 ||
-        (board.privacy !== undefined && typeof board.privacy !== 'string')
-      )
-        throw new PinterestFailure('UNAVAILABLE', false);
-      return {
-        id: board.id,
-        name: board.name,
-        ...(typeof board.privacy === 'string'
-          ? { privacy: board.privacy }
-          : {}),
-      };
-    });
+    const items = result.items.map(parseBoard);
     return {
       items,
       bookmark: (result.bookmark as string | null | undefined) ?? null,
