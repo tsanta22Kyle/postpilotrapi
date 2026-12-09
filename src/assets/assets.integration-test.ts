@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import sharp from 'sharp';
 import { DatabaseService } from '../core/database.service.js';
@@ -92,14 +93,15 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
         recordId: created.asset.id,
         operation: 'process',
       }).first();
-      await db.db.orm.public.DurableJob.where({ id: job!.id }).update({
+      assert.ok(job);
+      await db.db.orm.public.DurableJob.where({ id: job.id }).update({
         status: 'RUNNING',
         fence: 1n,
         leaseToken: randomUUID(),
         leaseExpiresAt: new Date(Date.now() + 60_000),
       });
       const ctx = {
-        jobId: job!.id,
+        jobId: job.id,
         recordId: created.asset.id,
         fence: 1n,
         attemptNumber: 1,
@@ -151,50 +153,54 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
         recordId: created.asset.id,
         operation: 'cleanup',
       }).first();
+      assert.ok(cleanup);
       await db.db.orm.public.Asset.where({ id: created.asset.id }).update({
         cleanupRunAt: new Date(Date.now() - 1),
       });
-      await db.db.orm.public.DurableJob.where({ id: cleanup!.id }).update({
+      await db.db.orm.public.DurableJob.where({ id: cleanup.id }).update({
         status: 'RUNNING',
         fence: 2n,
         leaseToken: randomUUID(),
         leaseExpiresAt: new Date(Date.now() + 60_000),
       });
-      await processor.cleanup({ ...ctx, jobId: cleanup!.id, fence: 2n });
+      await processor.cleanup({ ...ctx, jobId: cleanup.id, fence: 2n });
       expect(storage.deleteAllVersions).toHaveBeenCalledTimes(5);
       expect(originalVersions.size).toBe(0);
       const tombstone = await db.db.orm.public.Asset.where({
         id: created.asset.id,
       }).first();
-      expect(tombstone?.cleanupJobId).not.toBe(cleanup!.id);
+      assert.ok(tombstone?.cleanupJobId);
+      expect(tombstone?.cleanupJobId).not.toBe(cleanup.id);
       const next = await db.db.orm.public.DurableJob.where({
-        id: tombstone!.cleanupJobId!,
+        id: tombstone.cleanupJobId,
       }).first();
+      assert.ok(next);
       expect(next).toMatchObject({
         status: 'PENDING',
         operation: 'cleanup',
         recordId: created.asset.id,
       });
-      expect(next!.runAt.getTime()).toBeGreaterThan(
+      expect(next.runAt.getTime()).toBeGreaterThan(
         Date.now() + 23 * 60 * 60 * 1000,
       );
       originalVersions.add('late-upload');
       await db.db.orm.public.Asset.where({ id: created.asset.id }).update({
         cleanupRunAt: new Date(Date.now() - 1),
       });
-      await db.db.orm.public.DurableJob.where({ id: next!.id }).update({
+      await db.db.orm.public.DurableJob.where({ id: next.id }).update({
         status: 'RUNNING',
         fence: 1n,
         leaseToken: randomUUID(),
         leaseExpiresAt: new Date(Date.now() + 60_000),
       });
-      await processor.cleanup({ ...ctx, jobId: next!.id, fence: 1n });
+      await processor.cleanup({ ...ctx, jobId: next.id, fence: 1n });
       expect(originalVersions.size).toBe(0);
       expect(storage.deleteAllVersions).toHaveBeenCalledTimes(10);
       const secondTombstone = await db.db.orm.public.Asset.where({
         id: created.asset.id,
       }).first();
-      const failedJob = secondTombstone!.cleanupJobId!;
+      assert.ok(secondTombstone?.cleanupJobId);
+      const failedJob = secondTombstone.cleanupJobId;
       await db.db.orm.public.DurableJob.where({ id: failedJob }).update({
         status: 'FAILED',
       });
@@ -205,9 +211,10 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
       const recovered = await db.db.orm.public.Asset.where({
         id: created.asset.id,
       }).first();
-      expect(recovered!.cleanupJobId).not.toBe(failedJob);
+      assert.ok(recovered?.cleanupJobId);
+      expect(recovered.cleanupJobId).not.toBe(failedJob);
       const replacement = await db.db.orm.public.DurableJob.where({
-        id: recovered!.cleanupJobId!,
+        id: recovered.cleanupJobId,
       }).first();
       expect(replacement).toMatchObject({
         status: 'PENDING',
@@ -386,14 +393,15 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
         recordId: upload.asset.id,
         operation: 'process',
       }).first();
-      await db.db.orm.public.DurableJob.where({ id: job!.id }).update({
+      assert.ok(job);
+      await db.db.orm.public.DurableJob.where({ id: job.id }).update({
         status: 'RUNNING',
         fence: 2n,
         leaseToken: randomUUID(),
         leaseExpiresAt: new Date(Date.now() + 60_000),
       });
       const ctx = {
-        jobId: job!.id,
+        jobId: job.id,
         recordId: upload.asset.id,
         fence: 1n,
         attemptNumber: 5,
@@ -405,14 +413,14 @@ describe.skipIf(!url)('assets on PostgreSQL', () => {
       expect(
         (await service.get(subject, brand.id, upload.asset.id)).status,
       ).toBe('PROCESSING');
-      await db.db.orm.public.DurableJob.where({ id: job!.id }).update({
+      await db.db.orm.public.DurableJob.where({ id: job.id }).update({
         leaseExpiresAt: new Date('2000-01-01T00:00:00.000Z'),
       });
       await expect(processor.process({ ...ctx, fence: 2n })).rejects.toThrow();
       expect(
         (await service.get(subject, brand.id, upload.asset.id)).status,
       ).toBe('PROCESSING');
-      await db.db.orm.public.DurableJob.where({ id: job!.id }).update({
+      await db.db.orm.public.DurableJob.where({ id: job.id }).update({
         leaseExpiresAt: new Date(Date.now() + 60_000),
       });
       await expect(processor.process({ ...ctx, fence: 2n })).rejects.toThrow();

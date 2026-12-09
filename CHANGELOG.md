@@ -62,6 +62,7 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Added explicit persisted-job and cleanup-record assertions to asset integration tests before using their identifiers.
 - Clarified boolean and timezone-validation expressions while preserving authorization, persistence and input-validation behavior.
 - Validate required brand and campaign creation fields before persistence and retain a narrowed publication success time in quota calculations.
 - Separated analytics query, snapshot, count and conflict validation from aggregation.
