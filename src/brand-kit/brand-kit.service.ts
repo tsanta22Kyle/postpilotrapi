@@ -3,12 +3,14 @@ import { BrandsService } from '../brands/brands.service.js';
 import { BrandKitRepository } from './brand-kit.repository.js';
 import type { BrandKitInput } from './brand-kit-input.js';
 
+/** Read and replace visual identity settings for authorized brands. */
 @Injectable()
 export class BrandKitService {
   constructor(
     private readonly brands: BrandsService,
     private readonly kits: BrandKitRepository,
   ) {}
+  /** Return the kit or empty defaults, exposing only an available logo. */
   get(subject: string, brandId: string) {
     return this.brands.withAccess(subject, brandId, async (tx, brand) => {
       const kit = await this.kits.find(tx, brandId);
@@ -33,6 +35,7 @@ export class BrandKitService {
       };
     });
   }
+  /** Replace the kit after verifying any logo belongs to the brand and is ready. */
   replace(subject: string, brandId: string, input: BrandKitInput) {
     return this.brands.withAccess(subject, brandId, async (tx) => {
       if (
