@@ -81,12 +81,14 @@ function validatePostUpdate(
   validateApprovedEdit(current, input);
 }
 
+/** Coordinate post operations with brand authorization and asset checks. */
 @Injectable()
 export class PostsService {
   constructor(
     private readonly repository: PostsRepository,
     private readonly brands: BrandsService,
   ) {}
+  /** Map a post record and latest design identifier to the API. */
   private map(post: PostRecord, latestDesignId: string | null = null) {
     return {
       id: post.id,
@@ -106,6 +108,7 @@ export class PostsService {
       updatedAt: post.updatedAt,
     };
   }
+  /** Resolve and authorize a post before running a brand transaction. */
   private async withPost<T>(
     subject: string,
     id: string,
@@ -138,6 +141,7 @@ export class PostsService {
     }
   }
 
+  /** Create a draft post after checking its campaign and reference assets. */
   // Keep pre-transaction input errors as promise rejections. skipcq: JS-0116
   async create(subject: string, input: CreatePostInput) {
     return this.brands.withAccess(subject, input.brandId, async (tx) => {
@@ -161,6 +165,7 @@ export class PostsService {
       return this.map(post);
     });
   }
+  /** List posts and their latest design identifiers for an authorized brand. */
   // Keep pre-transaction input errors as promise rejections. skipcq: JS-0116
   async list(subject: string, filters: PostFilters) {
     return this.brands.withAccess(subject, filters.brandId, async (tx) => {
@@ -187,6 +192,7 @@ export class PostsService {
       };
     });
   }
+  /** Return an authorized post and its latest design identifier. */
   get(subject: string, id: string) {
     return this.withPost(subject, id, async (tx, brandId) => {
       const post = await this.repository.find(tx, id, brandId);
@@ -195,6 +201,7 @@ export class PostsService {
       return this.map(post, design?.id ?? null);
     });
   }
+  /** Apply permitted edits and status transitions to a locked post. */
   update(subject: string, id: string, input: UpdatePostInput) {
     return this.withPost(subject, id, async (tx, brandId) => {
       const current = await this.repository.lock(tx, id, brandId);
@@ -206,6 +213,7 @@ export class PostsService {
       return this.map(post, design?.id ?? null);
     });
   }
+  /** Soft-delete an authorized draft post. */
   delete(subject: string, id: string) {
     return this.withPost(subject, id, async (tx, brandId) => {
       const post = await this.repository.lock(tx, id, brandId);

@@ -4,6 +4,7 @@ import { CoreModule } from '../core/core.module.js';
 import { PostsController } from './posts.controller.js';
 import { PostsService } from './posts.service.js';
 import { PostsRepository } from './posts.repository.js';
+/** Wire post persistence and HTTP routes. */
 @Module({
   imports: [CoreModule, BrandsModule],
   controllers: [PostsController],

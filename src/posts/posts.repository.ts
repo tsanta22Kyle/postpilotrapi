@@ -7,17 +7,21 @@ import type {
   UpdatePostInput,
 } from './post-input.js';
 
+/** Persist posts, design lookups and asset references within brand transactions. */
 @Injectable()
 export class PostsRepository {
   constructor(private readonly database: DatabaseService) {}
+  /** Resolve the brand of a post that is not deleted. */
   findBrandId(id: string) {
     return this.database.db.orm.public.Post.where({ id, deletedAt: null })
       .select('brandId')
       .first();
   }
+  /** Share-lock the post campaign within the same brand. */
   findCampaign(tx: Transaction, id: string, brandId: string) {
     return tx.orm.public.Campaign.where({ id, brandId }).forShare().first();
   }
+  /** Share-lock a ready, non-deleted asset within the same brand. */
   findReadyAsset(tx: Transaction, id: string, brandId: string) {
     return tx.orm.public.Asset.where({
       id,
@@ -28,6 +32,7 @@ export class PostsRepository {
       .forShare()
       .first();
   }
+  /** Insert a draft post with its initial content and schedule. */
   create(tx: Transaction, input: CreatePostInput) {
     return tx.orm.public.Post.create({
       brandId: input.brandId,
@@ -41,6 +46,7 @@ export class PostsRepository {
       status: 'DRAFT',
     });
   }
+  /** Persist an ordered reference from a post to an asset. */
   addReference(
     tx: Transaction,
     postId: string,
@@ -54,6 +60,7 @@ export class PostsRepository {
       sortOrder,
     });
   }
+  /** Fetch one extra post using the supplied brand-scoped filters. */
   // Independent optional filters keep the query explicit. skipcq: JS-R1005
   list(tx: Transaction, filters: PostFilters) {
     let query = tx.orm.public.Post.where({
@@ -73,22 +80,27 @@ export class PostsRepository {
       .limit(filters.limit + 1)
       .all();
   }
+  /** Find design identifiers for a page of posts. */
   findDesigns(tx: Transaction, postIds: string[]) {
     return tx.orm.public.DesignDocument.where((doc) => doc.postId.in(postIds))
       .select('id', 'postId')
       .all();
   }
+  /** Read a non-deleted post scoped to its brand. */
   find(tx: Transaction, id: string, brandId: string) {
     return tx.orm.public.Post.where({ id, brandId, deletedAt: null }).first();
   }
+  /** Lock a non-deleted post scoped to its brand. */
   lock(tx: Transaction, id: string, brandId: string) {
     return tx.orm.public.Post.where({ id, brandId, deletedAt: null })
       .forNoKeyUpdate()
       .first();
   }
+  /** Find the design document identifier for a post. */
   findDesign(tx: Transaction, postId: string) {
     return tx.orm.public.DesignDocument.where({ postId }).select('id').first();
   }
+  /** Persist post changes, including an optional schedule update. */
   update(tx: Transaction, id: string, brandId: string, input: UpdatePostInput) {
     const { scheduledAt, ...fields } = input;
     return tx.orm.public.Post.where({ id, brandId, deletedAt: null }).update({
@@ -97,6 +109,7 @@ export class PostsRepository {
       updatedAt: new Date(),
     });
   }
+  /** Mark a post as deleted without removing its record. */
   delete(tx: Transaction, id: string, brandId: string) {
     return tx.orm.public.Post.where({ id, brandId, deletedAt: null }).update({
       deletedAt: new Date(),
