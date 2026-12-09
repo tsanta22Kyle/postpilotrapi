@@ -104,6 +104,42 @@ export class InstagramAdapter implements SocialProvider {
       throw new InstagramFailure('UNAUTHORIZED');
     return permissions;
   }
+  /** Check whether a managed Facebook Page can represent an Instagram account. */
+  private instagramPage(
+    entry: unknown,
+    seen: Set<string>,
+  ): { id: string; name: string } | undefined {
+    if (!entry || typeof entry !== 'object')
+      throw new InstagramFailure('REJECTED');
+    const item = entry as {
+      id?: unknown;
+      name?: unknown;
+      tasks?: unknown;
+      instagram_business_account?: { id?: unknown };
+    };
+    if (
+      typeof item.id !== 'string' ||
+      !validId(item.id) ||
+      typeof item.name !== 'string' ||
+      !item.name ||
+      item.name.length > 200 ||
+      !Array.isArray(item.tasks)
+    )
+      throw new InstagramFailure('REJECTED');
+    if (
+      item.instagram_business_account &&
+      typeof item.instagram_business_account.id === 'string' &&
+      validId(item.instagram_business_account.id) &&
+      item.tasks.some(
+        (task: unknown) => task === 'MANAGE' || task === 'CREATE_CONTENT',
+      ) &&
+      !seen.has(item.id)
+    ) {
+      return { id: item.id, name: item.name };
+    }
+    return undefined;
+  }
+
   async listPages(token: string): Promise<Array<{ id: string; name: string }>> {
     const result: Array<{ id: string; name: string }> = [];
     const seen = new Set<string>();
@@ -117,34 +153,10 @@ export class InstagramAdapter implements SocialProvider {
       const page = await this.request(`me/accounts?${params}`, token);
       if (!Array.isArray(page.data)) throw new InstagramFailure('REJECTED');
       for (const entry of page.data) {
-        if (!entry || typeof entry !== 'object')
-          throw new InstagramFailure('REJECTED');
-        const item = entry as {
-          id?: unknown;
-          name?: unknown;
-          tasks?: unknown;
-          instagram_business_account?: { id?: unknown };
-        };
-        if (
-          typeof item.id !== 'string' ||
-          !validId(item.id) ||
-          typeof item.name !== 'string' ||
-          !item.name ||
-          item.name.length > 200 ||
-          !Array.isArray(item.tasks)
-        )
-          throw new InstagramFailure('REJECTED');
-        if (
-          item.instagram_business_account &&
-          typeof item.instagram_business_account.id === 'string' &&
-          validId(item.instagram_business_account.id) &&
-          item.tasks.some(
-            (task: unknown) => task === 'MANAGE' || task === 'CREATE_CONTENT',
-          ) &&
-          !seen.has(item.id)
-        ) {
-          seen.add(item.id);
-          result.push({ id: item.id, name: item.name });
+        const page = this.instagramPage(entry, seen);
+        if (page) {
+          seen.add(page.id);
+          result.push(page);
         }
       }
       const paging = page.paging as

@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated Instagram Page eligibility checks from pagination.
+
 - Separated TikTok response envelope validation from network requests.
 
 - Separated Pinterest response error classification from request handling.
