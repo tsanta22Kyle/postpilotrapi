@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated encrypted token envelope validation.
+
 - Clarified Pinterest retry and board response parsing.
 
 - Separated Instagram response decoding.

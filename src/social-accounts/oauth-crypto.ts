@@ -27,8 +27,12 @@ export function encryptSecret(value: string, key: Buffer, aad: string): string {
   const body = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
   return `v1.${iv.toString('hex')}.${cipher.getAuthTag().toString('hex')}.${body.toString('hex')}`;
 }
-/** Authenticate and decrypt a versioned token with the same associated data. */
-export function decryptSecret(value: string, key: Buffer, aad: string): string {
+/** Validate the serialized token envelope before decoding cryptographic fields. */
+function parseEncryptedToken(value: string): {
+  iv: string;
+  tag: string;
+  body: string;
+} {
   const fields = value.split('.');
   if (
     fields.length !== 4 ||
@@ -38,15 +42,21 @@ export function decryptSecret(value: string, key: Buffer, aad: string): string {
     !/^(?:[0-9a-f]{2})*$/.test(fields[3])
   )
     throw new Error('Invalid encrypted token');
-  const decipher = createDecipheriv(
-    'aes-256-gcm',
-    key,
-    Buffer.from(fields[1], 'hex'),
-  );
+  return {
+    iv: fields[1],
+    tag: fields[2],
+    body: fields[3],
+  };
+}
+
+/** Authenticate and decrypt a versioned token with the same associated data. */
+export function decryptSecret(value: string, key: Buffer, aad: string): string {
+  const { iv, tag, body } = parseEncryptedToken(value);
+  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'hex'));
   decipher.setAAD(Buffer.from(aad, 'utf8'));
-  decipher.setAuthTag(Buffer.from(fields[2], 'hex'));
+  decipher.setAuthTag(Buffer.from(tag, 'hex'));
   return Buffer.concat([
-    decipher.update(Buffer.from(fields[3], 'hex')),
+    decipher.update(Buffer.from(body, 'hex')),
     decipher.final(),
   ]).toString('utf8');
 }
