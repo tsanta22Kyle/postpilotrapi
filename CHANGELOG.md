@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated brand kit logo and guideline checks.
+
 - Separated quota outcome and transition validation.
 
 - Clarified durable queue recovery cursor handling.

@@ -74,6 +74,25 @@ function parseFont(item: unknown): Font {
   };
 }
 
+/** Validate optional guidelines and provide an empty list by default. */
+function parseGuidelines(value: unknown): string[] {
+  const guidelines = value === undefined ? [] : value;
+  if (
+    !Array.isArray(guidelines) ||
+    guidelines.length > 100 ||
+    guidelines.some((item) => typeof item !== 'string' || item.length > 2000)
+  )
+    throw new BadRequestException('Invalid visual guidelines');
+  return guidelines as string[];
+}
+
+/** Validate an optional logo asset identifier. */
+function parseLogoAssetId(value: unknown): string | null {
+  if (value !== undefined && (typeof value !== 'string' || !isUuid(value)))
+    throw new BadRequestException('Invalid logo asset ID');
+  return value === undefined ? null : (value as string);
+}
+
 /** Validate the visual identity settings for a brand. */
 export function parseBrandKit(input: unknown): BrandKitInput {
   const data = object(input);
@@ -93,24 +112,12 @@ export function parseBrandKit(input: unknown): BrandKitInput {
     throw new BadRequestException('Invalid brand kit');
   const colors = data.colors.map(parseColor);
   const fonts = data.fonts.map(parseFont);
-  const guidelines =
-    data.visualGuidelines === undefined ? [] : data.visualGuidelines;
-  if (
-    !Array.isArray(guidelines) ||
-    guidelines.length > 100 ||
-    guidelines.some((item) => typeof item !== 'string' || item.length > 2000)
-  )
-    throw new BadRequestException('Invalid visual guidelines');
-  if (
-    data.logoAssetId !== undefined &&
-    (typeof data.logoAssetId !== 'string' || !isUuid(data.logoAssetId))
-  )
-    throw new BadRequestException('Invalid logo asset ID');
+  const guidelines = parseGuidelines(data.visualGuidelines);
+  const logoAssetId = parseLogoAssetId(data.logoAssetId);
   return {
     colors,
     fonts,
-    visualGuidelines: guidelines as string[],
-    logoAssetId:
-      data.logoAssetId === undefined ? null : (data.logoAssetId as string),
+    visualGuidelines: guidelines,
+    logoAssetId,
   };
 }
