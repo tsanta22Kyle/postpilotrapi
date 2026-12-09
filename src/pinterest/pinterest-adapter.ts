@@ -111,6 +111,29 @@ export class PinterestAdapter implements SocialProvider {
     }).toString();
     return url.toString();
   }
+  /** Classify an unsuccessful response without retrying uncertain effects. */
+  private rejectResponse(response: Response, effect: boolean): never {
+    const value = response.headers.get('retry-after');
+    const seconds = value && /^\d+$/.test(value) ? Number(value) : undefined;
+    const retryAfter =
+      seconds !== undefined &&
+      Number.isSafeInteger(seconds) &&
+      seconds > 0 &&
+      seconds <= 86400
+        ? seconds
+        : undefined;
+    if (response.status === 401 || response.status === 403)
+      throw new PinterestFailure('UNAUTHORIZED', false);
+    if (response.status === 429)
+      throw new PinterestFailure('RATE_LIMITED', true, retryAfter);
+    if (response.status >= 500)
+      throw new PinterestFailure(
+        effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
+        !effect,
+      );
+    throw new PinterestFailure('REJECTED', false);
+  }
+
   private async request(
     url: string,
     options: RequestInit,
@@ -129,27 +152,7 @@ export class PinterestAdapter implements SocialProvider {
         !effect,
       );
     }
-    if (!response.ok) {
-      const value = response.headers.get('retry-after');
-      const seconds = value && /^\d+$/.test(value) ? Number(value) : undefined;
-      const retryAfter =
-        seconds !== undefined &&
-        Number.isSafeInteger(seconds) &&
-        seconds > 0 &&
-        seconds <= 86400
-          ? seconds
-          : undefined;
-      if (response.status === 401 || response.status === 403)
-        throw new PinterestFailure('UNAUTHORIZED', false);
-      if (response.status === 429)
-        throw new PinterestFailure('RATE_LIMITED', true, retryAfter);
-      if (response.status >= 500)
-        throw new PinterestFailure(
-          effect ? 'UNKNOWN_OUTCOME' : 'UNAVAILABLE',
-          !effect,
-        );
-      throw new PinterestFailure('REJECTED', false);
-    }
+    if (!response.ok) this.rejectResponse(response, effect);
     try {
       const body: unknown = await response.json();
       if (!body || typeof body !== 'object' || Array.isArray(body))
