@@ -9,7 +9,7 @@ export class BrandKitService {
     private readonly brands: BrandsService,
     private readonly kits: BrandKitRepository,
   ) {}
-  async get(subject: string, brandId: string) {
+  get(subject: string, brandId: string) {
     return this.brands.withAccess(subject, brandId, async (tx, brand) => {
       const kit = await this.kits.find(tx, brandId);
       if (!kit)
@@ -33,7 +33,7 @@ export class BrandKitService {
       };
     });
   }
-  async replace(subject: string, brandId: string, input: BrandKitInput) {
+  replace(subject: string, brandId: string, input: BrandKitInput) {
     return this.brands.withAccess(subject, brandId, async (tx) => {
       if (
         input.logoAssetId &&
