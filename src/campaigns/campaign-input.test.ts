@@ -32,4 +32,15 @@ describe('campaign input', () => {
     ).toThrow();
     expect(() => validateDateRange('2026-12-02', '2026-12-01')).toThrow();
   });
+  it('requires creation fields but allows clearing dates on updates', () => {
+    expect(() =>
+      parseCampaignInput({ ...valid, objective: undefined }, true),
+    ).toThrow('Invalid objective');
+    expect(() => parseCampaignInput({ brandId: valid.brandId }, false)).toThrow(
+      'Invalid campaign',
+    );
+    expect(
+      parseCampaignInput({ startDate: null, endDate: null }, false),
+    ).toEqual({ startDate: null, endDate: null });
+  });
 });

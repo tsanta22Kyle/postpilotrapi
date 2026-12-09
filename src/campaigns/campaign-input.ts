@@ -40,13 +40,10 @@ export function validateDateRange(
     );
 }
 
-export function parseCampaignInput(
-  body: unknown,
+function validateCampaignKeys(
+  value: Record<string, unknown>,
   create: boolean,
-): CampaignInput {
-  if (!body || typeof body !== 'object' || Array.isArray(body))
-    throw new BadRequestException('Invalid campaign');
-  const value = body as Record<string, unknown>;
+): void {
   const allowed = [
     'name',
     'objective',
@@ -65,6 +62,12 @@ export function parseCampaignInput(
     throw new BadRequestException('Invalid campaign');
   if (create && (typeof value.brandId !== 'string' || !isUuid(value.brandId)))
     throw new BadRequestException('Invalid brandId');
+}
+
+function validateCampaignText(
+  value: Record<string, unknown>,
+  create: boolean,
+): void {
   for (const key of ['name', 'objective', 'brief'] as const) {
     const field = value[key];
     if (field === undefined && (!create || key === 'brief')) continue;
@@ -76,6 +79,12 @@ export function parseCampaignInput(
     )
       throw new BadRequestException(`Invalid ${key}`);
   }
+}
+
+function validateCampaignLists(
+  value: Record<string, unknown>,
+  create: boolean,
+): void {
   for (const key of ['platforms', 'targetAudience'] as const) {
     const field = value[key];
     if (field === undefined && (!create || key === 'targetAudience')) continue;
@@ -90,6 +99,12 @@ export function parseCampaignInput(
     )
       throw new BadRequestException(`Invalid ${key}`);
   }
+}
+
+function validateCampaignDates(
+  value: Record<string, unknown>,
+  create: boolean,
+): void {
   for (const key of ['startDate', 'endDate'] as const) {
     const field = value[key];
     if (field === undefined || (field === null && !create)) continue;
@@ -101,6 +116,12 @@ export function parseCampaignInput(
     )
       throw new BadRequestException(`Invalid ${key}`);
   }
+}
+
+function validatePostsTarget(
+  value: Record<string, unknown>,
+  create: boolean,
+): void {
   if (
     value.postsTarget !== undefined &&
     !(value.postsTarget === null && !create) &&
@@ -109,6 +130,20 @@ export function parseCampaignInput(
       (value.postsTarget as number) > 100)
   )
     throw new BadRequestException('Invalid postsTarget');
+}
+
+export function parseCampaignInput(
+  body: unknown,
+  create: boolean,
+): CampaignInput {
+  if (!body || typeof body !== 'object' || Array.isArray(body))
+    throw new BadRequestException('Invalid campaign');
+  const value = body as Record<string, unknown>;
+  validateCampaignKeys(value, create);
+  validateCampaignText(value, create);
+  validateCampaignLists(value, create);
+  validateCampaignDates(value, create);
+  validatePostsTarget(value, create);
   validateDateRange(
     value.startDate as string | null | undefined,
     value.endDate as string | null | undefined,
