@@ -29,10 +29,10 @@ describe('identity webhook HTTP', () => {
             },
           },
         },
-        onApplicationShutdown: async () => {},
+        onApplicationShutdown: () => Promise.resolve(),
       })
       .overrideProvider(AccountService)
-      .useValue({ get: async () => ({ email: 'user@example.com' }) })
+      .useValue({ get: () => Promise.resolve({ email: 'user@example.com' }) })
       .compile();
     const app = module.createNestApplication();
     await app.init();

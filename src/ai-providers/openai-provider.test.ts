@@ -140,7 +140,9 @@ describe('OpenAI provider', () => {
   });
   it('treats timeout as unknown outcome and does not start an automatic retry', async () => {
     const x = setup();
-    x.client.images.generate.mockImplementation(() => new Promise(() => {}));
+    x.client.images.generate.mockImplementation(
+      () => new Promise(() => undefined),
+    );
     await expect(
       x.provider.generateImage({ ...image, timeoutMs: 10 }),
     ).rejects.toMatchObject({ code: 'UNKNOWN_OUTCOME' });
