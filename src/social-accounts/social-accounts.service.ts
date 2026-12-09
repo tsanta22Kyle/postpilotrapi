@@ -247,6 +247,7 @@ function assertConnectedAccount<
     throw new ConflictException('Social account is not connected');
 }
 
+/** Coordinate authorized social connections and encrypted provider credentials. */
 @Injectable()
 export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
   private readonly key: Buffer;
@@ -277,6 +278,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
     for (const url of this.allowedRedirects)
       validateRedirect(url, this.allowedRedirects);
   }
+  /** Start periodic cleanup of expired OAuth state. */
   onModuleInit(): void {
     this.cleanupTimer = setInterval(() => {
       this.purgeExpired().catch(() =>
@@ -285,12 +287,15 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
     }, 60_000);
     this.cleanupTimer.unref();
   }
+  /** Stop the periodic OAuth cleanup timer. */
   onModuleDestroy(): void {
     if (this.cleanupTimer) clearInterval(this.cleanupTimer);
   }
+  /** Remove expired OAuth state and Page selection records. */
   async purgeExpired(): Promise<void> {
     await this.repository.purgeExpired(new Date());
   }
+  /** Start a brand-authorized OAuth flow and persist its single-use state. */
   async start(subject: string, input: StartInput) {
     validateConnectionRequest(input);
     const redirectUri = validateRedirect(
@@ -330,6 +335,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
     });
     return { authorizationUrl, expiresAt };
   }
+  /** Consume OAuth state and complete or continue the provider connection. */
   async callback(input: CallbackInput): Promise<string> {
     assertValidCallback(input);
     const hash = digestState(input.state);
@@ -420,6 +426,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
     }
     return redirect.toString();
   }
+  /** Validate, encrypt and persist the provider identity for the authorized brand. */
   // Preserve promise rejections for synchronous validation or storage errors. skipcq: JS-0116
   private async persistIdentity(
     subject: string,
@@ -469,6 +476,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
       };
     });
   }
+  /** Find a Page selection owned by the requesting subject. */
   private async locateSelection(subject: string, selectionId: string) {
     if (typeof selectionId !== 'string' || !statePattern.test(selectionId))
       throw new NotFoundException('Page selection not found');
@@ -478,6 +486,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
       throw new NotFoundException('Page selection not found');
     return { hash, brandId: row.brandId };
   }
+  /** List the Pages available in an owned Facebook selection. */
   async listFacebookPages(subject: string, selectionId: string) {
     const { hash, brandId } = await this.locateSelection(subject, selectionId);
     const adapter = this.providers.get('FACEBOOK');
@@ -504,6 +513,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
       };
     });
   }
+  /** Consume a Page selection and connect the chosen Facebook Page. */
   async selectFacebookPage(
     subject: string,
     selectionId: string,
@@ -551,6 +561,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
       throw new ServiceUnavailableException('Invalid provider identity');
     return this.persistIdentity(subject, brandId, 'FACEBOOK', identity);
   }
+  /** List social accounts visible to the brand member. */
   list(subject: string, brandId: string) {
     return this.brands.withAccess(subject, brandId, async (tx) => {
       const rows = await this.repository.list(tx, brandId);
@@ -610,6 +621,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
       throw error;
     }
   }
+  /** Disconnect a social account locally after authorization. */
   async disconnect(subject: string, id: string): Promise<void> {
     if (!isUuid(id)) throw new BadRequestException('Invalid social account ID');
     const found = await this.repository.findAccountBrandId(id);

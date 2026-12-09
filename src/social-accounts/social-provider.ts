@@ -9,6 +9,7 @@ export const SOCIAL_PLATFORMS = [
   'PINTEREST',
 ] as const;
 export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number];
+/** Provider identity and credentials to validate and encrypt before persistence. */
 export interface ProviderIdentity {
   providerAccountId: string;
   displayName: string;
@@ -19,6 +20,7 @@ export interface ProviderIdentity {
   expiresAt?: Date | null;
   permissions: string[];
 }
+/** OAuth operations shared by supported social providers. */
 export interface SocialProvider {
   authorizationUrl(input: {
     state: string;
@@ -47,6 +49,7 @@ export interface SocialPageSelectionProvider extends SocialProvider {
   ): Promise<ProviderIdentity>;
 }
 
+/** Detect providers that support an explicit Page selection step. */
 export function supportsPageSelection(
   provider: SocialProvider,
 ): provider is SocialPageSelectionProvider {
@@ -58,14 +61,17 @@ export function supportsPageSelection(
   );
 }
 
+/** Resolve the provider registered for each supported social platform. */
 @Injectable()
 export class SocialProviderRegistry {
   private readonly providers = new Map<SocialPlatform, SocialProvider>();
+  /** Register one provider implementation for a social platform. */
   register(platform: SocialPlatform, provider: SocialProvider): void {
     if (this.providers.has(platform))
       throw new Error('Provider already registered');
     this.providers.set(platform, provider);
   }
+  /** Retrieve the configured provider for a social platform. */
   get(platform: SocialPlatform): SocialProvider {
     const provider = this.providers.get(platform);
     if (!provider)
