@@ -4,6 +4,7 @@ import { SocialAccountsModule } from '../social-accounts/social-accounts.module.
 import { SocialProviderRegistry } from '../social-accounts/social-provider.js';
 import { XAdapter } from './x-adapter.js';
 
+/** Register the X adapter when this module is initialized. */
 @Injectable()
 export class XRegistration implements OnModuleInit {
   constructor(

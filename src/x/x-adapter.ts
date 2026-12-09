@@ -11,6 +11,7 @@ export type XFailureCode =
   | 'UNAVAILABLE'
   | 'UNKNOWN_OUTCOME'
   | 'MEDIA_PROCESSING';
+/** Classify X failures without exposing provider response details. */
 export class XFailure extends Error {
   constructor(
     readonly code: XFailureCode,
@@ -152,6 +153,7 @@ export class XAdapter implements SocialProvider {
     )
       throw new Error('Invalid X configuration');
   }
+  /** Build the X authorization URL with the requested PKCE challenge. */
   // Preserve asynchronous rejection for provider input errors. skipcq: JS-0116
   async authorizationUrl(input: {
     state: string;
@@ -170,6 +172,7 @@ export class XAdapter implements SocialProvider {
     }).toString();
     return url.toString();
   }
+  /** Build the OAuth client authorization header. */
   private basic(): string {
     return `Basic ${Buffer.from(`${this.config.clientId}:${this.config.clientSecret}`).toString('base64')}`;
   }
@@ -193,6 +196,7 @@ export class XAdapter implements SocialProvider {
     throw new XFailure('REJECTED', false);
   }
 
+  /** Send an X API request and classify potentially uncertain outcomes. */
   private async request(
     url: string,
     options: RequestInit,
@@ -214,6 +218,7 @@ export class XAdapter implements SocialProvider {
     if (!response.ok) this.rejectResponse(response, uncertainOnFailure);
     return response;
   }
+  /** Exchange or refresh tokens and validate the provider response. */
   private async token(
     body: URLSearchParams,
     refresh: boolean,
@@ -253,6 +258,7 @@ export class XAdapter implements SocialProvider {
           : [],
     };
   }
+  /** Exchange the authorization code and retrieve the authenticated account. */
   async exchange(input: {
     code: string;
     codeVerifier: string;
@@ -330,6 +336,7 @@ export class XAdapter implements SocialProvider {
     return parseUploadedMedia(result);
   }
 
+  /** Publish text or media and return the post identifier and link. */
   async publish(
     input: XPublication,
   ): Promise<{ providerPostId: string; permalink: string }> {
