@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Reused bounded design layer text and canvas dimension checks.
+
 - Clarified post creation format and brief validation.
 
 - Separated Facebook publication result and link validation.

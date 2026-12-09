@@ -46,6 +46,16 @@ export function parseIfMatch(header: unknown): number {
   return version;
 }
 
+/** Require a non-blank layer label within its length limit. */
+function validLayerText(value: unknown, maxLength: number): value is string {
+  return (
+    typeof value === 'string' &&
+    Boolean(value.trim()) &&
+    value.length <= maxLength
+  );
+}
+
+/** Validate the shared identity, ordering and visibility of a layer. */
 function assertLayerMetadata(
   layer: Record<string, unknown>,
 ): asserts layer is Record<string, unknown> & {
@@ -69,12 +79,8 @@ function assertLayerMetadata(
           'assetId',
         ].includes(key),
     ) ||
-    typeof layer.id !== 'string' ||
-    !layer.id.trim() ||
-    layer.id.length > 100 ||
-    typeof layer.name !== 'string' ||
-    !layer.name.trim() ||
-    layer.name.length > 200 ||
+    !validLayerText(layer.id, 100) ||
+    !validLayerText(layer.name, 200) ||
     typeof layer.type !== 'string' ||
     !layerTypes.includes(layer.type) ||
     typeof layer.visible !== 'boolean' ||
@@ -137,18 +143,24 @@ function parseLayer(
   };
 }
 
+/** Check a canvas dimension before allocating preview resources. */
+function validCanvasDimension(value: unknown): value is number {
+  return (
+    Number.isInteger(value) &&
+    (value as number) >= 1 &&
+    (value as number) <= 4320
+  );
+}
+
+/** Validate a layered design document and its resource bounds. */
 export function parseDesignInput(input: unknown): DesignInput {
   const doc = record(input);
   if (
     Object.keys(doc).some(
       (key) => !['width', 'height', 'background', 'layers'].includes(key),
     ) ||
-    !Number.isInteger(doc.width) ||
-    (doc.width as number) < 1 ||
-    (doc.width as number) > 4320 ||
-    !Number.isInteger(doc.height) ||
-    (doc.height as number) < 1 ||
-    (doc.height as number) > 4320 ||
+    !validCanvasDimension(doc.width) ||
+    !validCanvasDimension(doc.height) ||
     !Array.isArray(doc.layers) ||
     doc.layers.length > 200
   )
