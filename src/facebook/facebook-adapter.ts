@@ -60,6 +60,7 @@ export class FacebookAdapter implements SocialProvider {
   private graph(path: string): string {
     return `https://graph.facebook.com/${this.config.apiVersion}/${path}`;
   }
+  // Preserve asynchronous rejection for provider input errors. skipcq: JS-0116
   async authorizationUrl(input: {
     state: string;
     codeChallenge: string;
@@ -151,6 +152,7 @@ export class FacebookAdapter implements SocialProvider {
     }
     return data;
   }
+  // Preserve asynchronous rejection for provider input errors. skipcq: JS-0116
   async exchange(_input: {
     code: string;
     codeVerifier: string;

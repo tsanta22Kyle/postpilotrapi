@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented Facebook provider asynchronous error contracts.
+
 - Clarified validation of provider permissions and account handles.
 
 - Documented TikTok creator lookup async error behavior.
