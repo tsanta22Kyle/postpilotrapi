@@ -38,12 +38,14 @@ function cancellationStatus(
     : 'CANCELLATION_REQUESTED';
 }
 
+/** Authorize generation reads and reconcile cancellation state. */
 @Injectable()
 export class GenerationsService {
   constructor(
     private readonly repository: GenerationsRepository,
     private readonly brands: BrandsService,
   ) {}
+  /** Expose generation status without leaking persistence-only fields. */
   private map(generation: GenerationRow) {
     return {
       id: generation.id,
@@ -59,6 +61,7 @@ export class GenerationsService {
       completedAt: generation.completedAt,
     };
   }
+  /** Authorize the brand and recheck the generation inside its transaction. */
   private async withGeneration<T>(
     subject: string,
     id: string,
@@ -103,11 +106,13 @@ export class GenerationsService {
     );
   }
 
+  /** Return an authorized generation after reconciling pending cancellation. */
   get(subject: string, id: string) {
     return this.withGeneration(subject, id, async (tx, row) =>
       this.map(await this.reconcileCancellation(tx, id, row)),
     );
   }
+  /** Request or complete cancellation according to the durable job state. */
   cancel(subject: string, id: string) {
     return this.withGeneration(subject, id, async (tx, row) => {
       const job = await this.repository.lockJob(tx, row.jobId, id);
