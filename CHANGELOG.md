@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Reused AI provider key validation in text-only and image module setup.
+
 - Separated Instagram HTTP error classification from request execution.
 
 - Separated X token response validation from token requests.

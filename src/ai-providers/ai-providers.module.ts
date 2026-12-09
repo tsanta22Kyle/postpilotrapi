@@ -9,6 +9,18 @@ import OpenAI from 'openai';
 import type { AiAssetStore } from './ai-provider.js';
 import { createJsonSchemaValidator } from './json-schema-validator.js';
 import { OpenAiProvider } from './openai-provider.js';
+
+/** Reject empty provider keys and embedded whitespace. */
+function validateApiKey(apiKey: string): void {
+  if (
+    typeof apiKey !== 'string' ||
+    !apiKey.trim() ||
+    apiKey.length > 4096 ||
+    /\s/.test(apiKey)
+  )
+    throw new Error('Invalid AI provider configuration');
+}
+
 @Module({})
 // Nest dynamic modules use static registration methods. skipcq: JS-0327
 export class AiProvidersModule {
@@ -23,13 +35,7 @@ export class AiProvidersModule {
           useFactory: (config: ConfigService) => {
             const apiKey = config.getOrThrow<string>('OPENAI_API_KEY');
             const textModel = config.getOrThrow<string>('AI_TEXT_MODEL');
-            if (
-              typeof apiKey !== 'string' ||
-              !apiKey.trim() ||
-              apiKey.length > 4096 ||
-              /\s/.test(apiKey)
-            )
-              throw new Error('Invalid AI provider configuration');
+            validateApiKey(apiKey);
             return new OpenAiProvider(
               new OpenAI({ apiKey, maxRetries: 0 }),
               null,
@@ -57,11 +63,8 @@ export class AiProvidersModule {
             const apiKey = config.getOrThrow<string>('OPENAI_API_KEY');
             const textModel = config.getOrThrow<string>('AI_TEXT_MODEL');
             const imageModel = config.getOrThrow<string>('AI_IMAGE_MODEL');
+            validateApiKey(apiKey);
             if (
-              typeof apiKey !== 'string' ||
-              !apiKey.trim() ||
-              apiKey.length > 4096 ||
-              /\s/.test(apiKey) ||
               !assets ||
               typeof assets.load !== 'function' ||
               typeof assets.save !== 'function'
