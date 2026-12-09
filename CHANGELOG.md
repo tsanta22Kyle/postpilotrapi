@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated image variant creation from asset processing and persistence.
+
 - Separated LinkedIn HTTP failure classification from request execution.
 
 - Separated X HTTP failure classification from request execution.

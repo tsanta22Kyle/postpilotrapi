@@ -8,7 +8,11 @@ import {
   type QueueHandlerContext,
 } from '../queues/queue-execution.types.js';
 import { MAX_ASSET_BYTES } from './asset-input.js';
-import { B2Storage, type AssetObjectVariant } from './storage/b2-storage.js';
+import {
+  B2Storage,
+  type AssetObjectRef,
+  type AssetObjectVariant,
+} from './storage/b2-storage.js';
 
 /** Read the original image without exceeding the declared or allowed size. */
 async function readOriginalBytes(
@@ -74,6 +78,64 @@ export class AssetsProcessor implements OnModuleInit {
     if (!valid || context.signal.aborted)
       throw new Error('Asset job lease lost');
   }
+  /** Render and store each required image variant before committing metadata. */
+  private async createVariants(
+    bytes: Buffer,
+    ref: AssetObjectRef,
+    context: QueueHandlerContext,
+  ): Promise<
+    Array<{
+      variant: AssetObjectVariant;
+      versionId: string;
+      width: number;
+      height: number;
+      sizeBytes: bigint;
+    }>
+  > {
+    const outputs: {
+      variant: AssetObjectVariant;
+      versionId: string;
+      width: number;
+      height: number;
+      sizeBytes: bigint;
+    }[] = [];
+    for (const [variant, dimension] of [
+      ['thumbnail', 256],
+      ['small', 768],
+      ['medium', 1536],
+    ] as const) {
+      await context.checkpoint();
+      const output = await sharp(bytes, {
+        limitInputPixels: 40_000_000,
+        failOn: 'error',
+      })
+        .rotate()
+        .resize({
+          width: dimension,
+          height: dimension,
+          fit: 'inside',
+          withoutEnlargement: true,
+        })
+        .webp()
+        .toBuffer({ resolveWithObject: true });
+      await context.checkpoint();
+      const versionId = await this.storage.putDerivative(
+        { ...ref, variant },
+        output.data,
+        'image/webp',
+        context.signal,
+      );
+      outputs.push({
+        variant,
+        versionId,
+        width: output.info.width,
+        height: output.info.height,
+        sizeBytes: BigInt(output.data.length),
+      });
+    }
+    return outputs;
+  }
+
   async process(context: QueueHandlerContext): Promise<void> {
     try {
       await context.checkpoint();
@@ -127,47 +189,7 @@ export class AssetsProcessor implements OnModuleInit {
           (metadata.pages ?? 1) !== 1
         )
           throw new Error('Unsupported or invalid image');
-        const outputs: {
-          variant: AssetObjectVariant;
-          versionId: string;
-          width: number;
-          height: number;
-          sizeBytes: bigint;
-        }[] = [];
-        for (const [variant, dimension] of [
-          ['thumbnail', 256],
-          ['small', 768],
-          ['medium', 1536],
-        ] as const) {
-          await context.checkpoint();
-          const output = await sharp(bytes, {
-            limitInputPixels: 40_000_000,
-            failOn: 'error',
-          })
-            .rotate()
-            .resize({
-              width: dimension,
-              height: dimension,
-              fit: 'inside',
-              withoutEnlargement: true,
-            })
-            .webp()
-            .toBuffer({ resolveWithObject: true });
-          await context.checkpoint();
-          const versionId = await this.storage.putDerivative(
-            { ...ref, variant },
-            output.data,
-            'image/webp',
-            context.signal,
-          );
-          outputs.push({
-            variant,
-            versionId,
-            width: output.info.width,
-            height: output.info.height,
-            sizeBytes: BigInt(output.data.length),
-          });
-        }
+        const outputs = await this.createVariants(bytes, ref, context);
         await context.checkpoint();
         await this.assertLease(tx, context, 'process');
         for (const output of outputs) {
