@@ -21,6 +21,20 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LEASE_MS = 60_000;
 const HEARTBEAT_MS = 15_000;
 
+/** Check the queue envelope before accessing durable job state. */
+function getValidatedJobId(job: Job<QueuePayload>): string {
+  if (
+    job.name !== 'execute' ||
+    typeof job.id !== 'string' ||
+    !UUID.test(job.id) ||
+    !job.data ||
+    job.data.jobId !== job.id ||
+    Object.keys(job.data).some((key) => key !== 'jobId')
+  )
+    throw new UnrecoverableError('Invalid background job');
+  return job.id;
+}
+
 @Injectable()
 export class QueueExecution {
   constructor(
@@ -29,16 +43,7 @@ export class QueueExecution {
   ) {}
 
   async execute(queue: QueueName, job: Job<QueuePayload>): Promise<void> {
-    if (
-      job.name !== 'execute' ||
-      typeof job.id !== 'string' ||
-      !UUID.test(job.id) ||
-      !job.data ||
-      job.data.jobId !== job.id ||
-      Object.keys(job.data).some((key) => key !== 'jobId')
-    )
-      throw new UnrecoverableError('Invalid background job');
-    const jobId = job.id;
+    const jobId = getValidatedJobId(job);
     const token = randomUUID();
     const state = async <T>(operation: () => Promise<T>): Promise<T> => {
       try {

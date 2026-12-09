@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated queue job envelope validation from lease and handler execution.
+
 - Separated brand kit color and font validation into named functions.
 
 - Separated brand context list validation from free-text note validation.
