@@ -14,17 +14,8 @@ export type ContextInput = Record<(typeof arrayFields)[number], string[]> & {
   businessSummary: string | null;
   sourceNotes: string | null;
 };
-export function parseContext(input: unknown): ContextInput {
-  if (!input || typeof input !== 'object' || Array.isArray(input))
-    throw new BadRequestException('Invalid brand context');
-  const value = input as Record<string, unknown>;
-  if (
-    Object.keys(value).some(
-      (key) =>
-        ![...arrayFields, 'businessSummary', 'sourceNotes'].includes(key),
-    )
-  )
-    throw new BadRequestException('Invalid brand context');
+/** Validate lists and apply defaults for optional context fields. */
+function parseContextLists(value: Record<string, unknown>): ContextInput {
   const result = {} as ContextInput;
   for (const key of arrayFields) {
     const field = value[key];
@@ -43,6 +34,14 @@ export function parseContext(input: unknown): ContextInput {
       throw new BadRequestException(`Invalid ${key}`);
     result[key] = field as string[];
   }
+  return result;
+}
+
+/** Validate optional free-text context fields. */
+function addContextNotes(
+  value: Record<string, unknown>,
+  result: ContextInput,
+): void {
   for (const key of ['businessSummary', 'sourceNotes'] as const) {
     const field = value[key];
     if (
@@ -53,5 +52,21 @@ export function parseContext(input: unknown): ContextInput {
       throw new BadRequestException(`Invalid ${key}`);
     result[key] = (field as string | null | undefined) ?? null;
   }
+}
+
+/** Validate a brand context and fill in optional defaults. */
+export function parseContext(input: unknown): ContextInput {
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    throw new BadRequestException('Invalid brand context');
+  const value = input as Record<string, unknown>;
+  if (
+    Object.keys(value).some(
+      (key) =>
+        ![...arrayFields, 'businessSummary', 'sourceNotes'].includes(key),
+    )
+  )
+    throw new BadRequestException('Invalid brand context');
+  const result = parseContextLists(value);
+  addContextNotes(value, result);
   return result;
 }

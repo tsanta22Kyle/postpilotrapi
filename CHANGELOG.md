@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated brand context list validation from free-text note validation.
+
 - Clarified analytics date, timezone, snapshot and coverage validation.
 
 - Documented OAuth token encryption, redirect validation and PKCE helpers.
