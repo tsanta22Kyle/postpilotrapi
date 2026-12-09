@@ -2,6 +2,13 @@
   "root": true,
   "overrides": [
     {
+      "files": ["ops/**/*.mjs"],
+      "parserOptions": {
+        "ecmaVersion": 2022,
+        "sourceType": "module"
+      }
+    },
+    {
       "files": ["src/**/*.ts", "test/**/*.ts"],
       "rules": {
         "no-implicit-globals": "off"
