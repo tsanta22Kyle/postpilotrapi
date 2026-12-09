@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Reused campaign platform and date checks when saving and approving plans.
+
 - Separated first-success billing period calculation from input validation.
 
 - Separated preview layer property validation from geometry scaling.

@@ -24,6 +24,25 @@ type PlanningRecord = {
 };
 type JsonValue =
   string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
+/** Check that a planning item fits its campaign's platforms and date range. */
+function isWithinCampaign(
+  item: PlannedItemInput,
+  campaign: {
+    platforms: unknown;
+    startDate: string | null;
+    endDate: string | null;
+  },
+): boolean {
+  const day = item.scheduledAt.slice(0, 10);
+  return (
+    Array.isArray(campaign.platforms) &&
+    campaign.platforms.includes(item.platform) &&
+    (!campaign.startDate || day >= campaign.startDate) &&
+    (!campaign.endDate || day <= campaign.endDate)
+  );
+}
+
 @Injectable()
 export class PlanningService {
   constructor(
@@ -104,20 +123,12 @@ export class PlanningService {
       const existingIds = new Set(
         plan ? this.items(plan.items).map((item) => item.id) : [],
       );
-      const permittedPlatforms = Array.isArray(campaign.platforms)
-        ? campaign.platforms
-        : [];
       const items: StoredItem[] = input.items.map((item) => {
         if (item.id && !existingIds.has(item.id))
           throw new BadRequestException(
             'Planning item does not belong to this planning',
           );
-        const day = item.scheduledAt.slice(0, 10);
-        if (
-          !permittedPlatforms.includes(item.platform) ||
-          (campaign.startDate && day < campaign.startDate) ||
-          (campaign.endDate && day > campaign.endDate)
-        )
+        if (!isWithinCampaign(item, campaign))
           throw new BadRequestException(
             'Planning item is outside the campaign platforms or dates',
           );
@@ -157,13 +168,7 @@ export class PlanningService {
       if (!items.length)
         throw new ConflictException('Planning must contain at least one item');
       for (const item of items) {
-        const day = item.scheduledAt.slice(0, 10);
-        if (
-          !Array.isArray(campaign.platforms) ||
-          !campaign.platforms.includes(item.platform) ||
-          (campaign.startDate && day < campaign.startDate) ||
-          (campaign.endDate && day > campaign.endDate)
-        )
+        if (!isWithinCampaign(item, campaign))
           throw new ConflictException(
             'Planning item is outside the campaign platforms or dates',
           );
