@@ -39,18 +39,23 @@ function validateGenerationFields(input: Record<string, unknown>): void {
   )
     throw new BadRequestException('Invalid generation request');
 }
+/** Check the optional target layer identifier. */
+function validateTargetLayer(value: unknown): void {
+  if (
+    value !== undefined &&
+    (typeof value !== 'string' || !value || value.length > 255)
+  )
+    throw new BadRequestException('Invalid generation request');
+}
+
 /** Validate optional instructions and the target layer identifier. */
 function validateGenerationText(input: Record<string, unknown>): void {
   if (
-    (input.instructions !== undefined &&
-      (typeof input.instructions !== 'string' ||
-        input.instructions.length > 4000)) ||
-    (input.targetLayerId !== undefined &&
-      (typeof input.targetLayerId !== 'string' ||
-        !input.targetLayerId ||
-        input.targetLayerId.length > 255))
+    input.instructions !== undefined &&
+    (typeof input.instructions !== 'string' || input.instructions.length > 4000)
   )
     throw new BadRequestException('Invalid generation request');
+  validateTargetLayer(input.targetLayerId);
 }
 /** Check preservation and candidate count options. */
 function validateGenerationOptions(input: Record<string, unknown>): void {
