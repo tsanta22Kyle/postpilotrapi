@@ -10,6 +10,7 @@ export type LinkedInFailureCode =
   | 'REJECTED'
   | 'UNAVAILABLE'
   | 'UNKNOWN_OUTCOME';
+/** Classify LinkedIn failures without exposing provider response details. */
 export class LinkedInFailure extends Error {
   constructor(
     readonly code: LinkedInFailureCode,
@@ -152,6 +153,7 @@ export class LinkedInAdapter implements SocialProvider {
     )
       throw new Error('Invalid LinkedIn configuration');
   }
+  /** Build the LinkedIn authorization URL with the requested PKCE challenge. */
   // Preserve asynchronous rejection for provider input errors. skipcq: JS-0116
   async authorizationUrl(input: {
     state: string;
@@ -187,6 +189,7 @@ export class LinkedInAdapter implements SocialProvider {
     throw new LinkedInFailure('REJECTED', false);
   }
 
+  /** Send a LinkedIn request and classify failures according to whether a post may have been created. */
   private async request(
     url: string,
     options: RequestInit,
@@ -208,6 +211,7 @@ export class LinkedInAdapter implements SocialProvider {
     if (!response.ok) this.rejectResponse(response, creatingPost);
     return response;
   }
+  /** Build authenticated LinkedIn REST request headers. */
   private headers(accessToken: string): Record<string, string> {
     return {
       Authorization: `Bearer ${accessToken}`,
@@ -216,6 +220,7 @@ export class LinkedInAdapter implements SocialProvider {
       'Content-Type': 'application/json',
     };
   }
+  /** Exchange the authorization code and retrieve the authenticated member profile. */
   async exchange(input: {
     code: string;
     codeVerifier: string;
@@ -308,6 +313,7 @@ export class LinkedInAdapter implements SocialProvider {
     return payload.value.image;
   }
 
+  /** Publish text or an uploaded image and return the post identifier and link. */
   async publish(
     input: LinkedInPublication,
   ): Promise<{ providerPostId: string; permalink: string }> {

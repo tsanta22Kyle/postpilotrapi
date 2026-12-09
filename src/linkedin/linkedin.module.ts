@@ -4,6 +4,7 @@ import { SocialAccountsModule } from '../social-accounts/social-accounts.module.
 import { SocialProviderRegistry } from '../social-accounts/social-provider.js';
 import { LinkedInAdapter } from './linkedin-adapter.js';
 
+/** Register the LinkedIn adapter when this module is initialized. */
 @Injectable()
 export class LinkedInRegistration implements OnModuleInit {
   constructor(
