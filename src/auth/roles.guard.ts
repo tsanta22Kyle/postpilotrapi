@@ -28,6 +28,6 @@ export class RolesGuard implements CanActivate {
       .getRequest<{ auth?: { subject: string } }>().auth?.subject;
     if (!subject) return false;
     const user = await this.rolesRepository.findActiveRole(subject);
-    return !!user && roles.includes(user.role as PlatformRole);
+    return user ? roles.includes(user.role as PlatformRole) : false;
   }
 }

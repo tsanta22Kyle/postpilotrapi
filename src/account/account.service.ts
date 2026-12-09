@@ -69,7 +69,9 @@ export class AccountService {
         throw new BadRequestException('Invalid profile');
     if (typeof data.timezone === 'string') {
       try {
-        new Intl.DateTimeFormat('en', { timeZone: data.timezone });
+        new Intl.DateTimeFormat('en', {
+          timeZone: data.timezone,
+        }).resolvedOptions();
       } catch {
         throw new BadRequestException('Invalid timezone');
       }
