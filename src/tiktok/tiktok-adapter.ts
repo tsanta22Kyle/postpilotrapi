@@ -247,7 +247,9 @@ export class TikTokAdapter implements SocialProvider {
         const u = new URL(user.avatar_url);
         if (u.protocol === 'https:' && !u.username && !u.password)
           avatarUrl = u.toString();
-      } catch {}
+      } catch {
+        avatarUrl = undefined;
+      }
     }
     return {
       providerAccountId: token.openId,

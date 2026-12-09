@@ -11,7 +11,7 @@ describe('brand input', () => {
     expect(() => parseBrandInput({ name: 'x' }, true)).toThrow();
     expect(() =>
       parseBrandInput(
-        { name: 'Brand', websiteUrl: 'javascript:alert(1)' },
+        { name: 'Brand', websiteUrl: 'javascript:alert(1)' }, // skipcq: JS-0087
         true,
       ),
     ).toThrow();

@@ -126,7 +126,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
   }
   onModuleInit(): void {
     this.cleanupTimer = setInterval(() => {
-      void this.purgeExpired().catch(() =>
+      this.purgeExpired().catch(() =>
         this.logger.warn('Expired OAuth state cleanup failed'),
       );
     }, 60_000);
