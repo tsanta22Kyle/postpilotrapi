@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented async test doubles for assets.
+
 - Documented asynchronous storage mocks in asset integration tests.
 
 - Documented x provider asynchronous error contracts.

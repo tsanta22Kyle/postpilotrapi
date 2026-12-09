@@ -122,6 +122,7 @@ describe('B2 storage', () => {
     ).rejects.toThrow();
   });
   it('deletes every exact-key version and marker, but never a prefix-matching neighbour', async () => {
+    // Match the asynchronous dependency contract. skipcq: JS-0116
     const send = vi.fn(async (command: unknown) => {
       if (command instanceof ListObjectVersionsCommand)
         return {
@@ -148,6 +149,7 @@ describe('B2 storage', () => {
     ]);
   });
   it('collects all pages before deleting and propagates deletion failures', async () => {
+    // Match the asynchronous dependency contract. skipcq: JS-0116
     const send = vi.fn(async (command: unknown) => {
       if (command instanceof ListObjectVersionsCommand) {
         if (!command.input.KeyMarker)
