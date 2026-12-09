@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated brand kit color and font validation into named functions.
+
 - Separated brand context list validation from free-text note validation.
 
 - Clarified analytics date, timezone, snapshot and coverage validation.
