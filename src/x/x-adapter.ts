@@ -37,6 +37,55 @@ type TokenPayload = {
   scope?: unknown;
 };
 
+type MediaUploadResponse = {
+  data?: { id?: unknown; processing_info?: { state?: unknown } };
+};
+
+/** Verify the uploaded media identifier and preserve pending-processing details. */
+function parseUploadedMedia(result: MediaUploadResponse): string {
+  if (
+    !result ||
+    typeof result.data?.id !== 'string' ||
+    !/^\d+$/.test(result.data.id)
+  )
+    throw new XFailure('REJECTED', false);
+  const mediaId = result.data.id;
+  const state = result.data.processing_info?.state;
+  if (result.data.processing_info && state !== 'succeeded') {
+    if (state === 'pending' || state === 'in_progress')
+      throw new XFailure('MEDIA_PROCESSING', false, undefined, mediaId);
+    throw new XFailure('REJECTED', false);
+  }
+  return mediaId;
+}
+
+/** Require an unambiguous created post identifier from X. */
+function parsePublishedPostId(
+  response: Response,
+  result: { data?: { id?: unknown } },
+): string {
+  if (
+    response.status !== 201 ||
+    !result ||
+    typeof result.data?.id !== 'string' ||
+    !/^\d+$/.test(result.data.id)
+  )
+    throw new XFailure('UNKNOWN_OUTCOME', false);
+  return result.data.id;
+}
+
+/** Validate authentication and content before initiating publication. */
+function validatePublication(input: XPublication): void {
+  if (
+    typeof input.accessToken !== 'string' ||
+    !input.accessToken ||
+    typeof input.text !== 'string' ||
+    input.text.length > 25000 ||
+    (!input.text.trim() && !input.image)
+  )
+    throw new XFailure('INVALID_INPUT', false);
+}
+
 /** Validate the member profile returned after an OAuth token exchange. */
 function parseMemberProfile(result: {
   data?: { id?: unknown; name?: unknown; username?: unknown };
@@ -258,41 +307,19 @@ export class XAdapter implements SocialProvider {
       headers: { Authorization: `Bearer ${accessToken}` },
       body,
     });
-    let result: {
-      data?: { id?: unknown; processing_info?: { state?: unknown } };
-    };
+    let result: MediaUploadResponse;
     try {
       result = await response.json();
     } catch {
       throw new XFailure('REJECTED', false);
     }
-    if (
-      !result ||
-      typeof result.data?.id !== 'string' ||
-      !/^\d+$/.test(result.data.id)
-    )
-      throw new XFailure('REJECTED', false);
-    const mediaId = result.data.id;
-    const state = result.data.processing_info?.state;
-    if (result.data.processing_info && state !== 'succeeded') {
-      if (state === 'pending' || state === 'in_progress')
-        throw new XFailure('MEDIA_PROCESSING', false, undefined, mediaId);
-      throw new XFailure('REJECTED', false);
-    }
-    return mediaId;
+    return parseUploadedMedia(result);
   }
 
   async publish(
     input: XPublication,
   ): Promise<{ providerPostId: string; permalink: string }> {
-    if (
-      typeof input.accessToken !== 'string' ||
-      !input.accessToken ||
-      typeof input.text !== 'string' ||
-      input.text.length > 25000 ||
-      (!input.text.trim() && !input.image)
-    )
-      throw new XFailure('INVALID_INPUT', false);
+    validatePublication(input);
     let mediaId: string | undefined;
     if (input.image)
       mediaId = await this.uploadImage(input.image, input.accessToken);
@@ -318,16 +345,10 @@ export class XAdapter implements SocialProvider {
     } catch {
       throw new XFailure('UNKNOWN_OUTCOME', false);
     }
-    if (
-      response.status !== 201 ||
-      !result ||
-      typeof result.data?.id !== 'string' ||
-      !/^\d+$/.test(result.data.id)
-    )
-      throw new XFailure('UNKNOWN_OUTCOME', false);
+    const postId = parsePublishedPostId(response, result);
     return {
-      providerPostId: result.data.id,
-      permalink: `https://x.com/i/web/status/${result.data.id}`,
+      providerPostId: postId,
+      permalink: `https://x.com/i/web/status/${postId}`,
     };
   }
 }
