@@ -20,6 +20,7 @@ export class PinterestBoardsController {
     private readonly providers: SocialProviderRegistry,
   ) {}
   @Get()
+  // Keep validation errors as promise rejections. skipcq: JS-0116
   async list(
     @Req() req: AuthenticatedRequest,
     @Param('socialAccountId') accountId: string,

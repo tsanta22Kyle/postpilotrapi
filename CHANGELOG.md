@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented Pinterest board discovery async validation behavior.
+
 - Documented asynchronous publication service error contracts.
 
 - Documented asynchronous post service error behavior for DeepSource.
