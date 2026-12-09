@@ -208,6 +208,54 @@ export class XAdapter implements SocialProvider {
       true,
     );
   }
+  /** Validate and upload media before creating the post. */
+  private async uploadImage(
+    image: NonNullable<XPublication['image']>,
+    accessToken: string,
+  ): Promise<string> {
+    if (
+      !['image/jpeg', 'image/png', 'image/webp'].includes(image.mimeType) ||
+      !(image.bytes instanceof Uint8Array) ||
+      !image.bytes.length ||
+      image.bytes.length > 5_000_000
+    )
+      throw new XFailure('INVALID_INPUT', false);
+    const body = new FormData();
+    body.set(
+      'media',
+      new Blob([new Uint8Array(image.bytes)], { type: image.mimeType }),
+      'image',
+    );
+    body.set('media_category', 'tweet_image');
+    const response = await this.request('https://api.x.com/2/media/upload', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body,
+    });
+    let result: {
+      data?: { id?: unknown; processing_info?: { state?: unknown } };
+    };
+    try {
+      result = await response.json();
+    } catch {
+      throw new XFailure('REJECTED', false);
+    }
+    if (
+      !result ||
+      typeof result.data?.id !== 'string' ||
+      !/^\d+$/.test(result.data.id)
+    )
+      throw new XFailure('REJECTED', false);
+    const mediaId = result.data.id;
+    const state = result.data.processing_info?.state;
+    if (result.data.processing_info && state !== 'succeeded') {
+      if (state === 'pending' || state === 'in_progress')
+        throw new XFailure('MEDIA_PROCESSING', false, undefined, mediaId);
+      throw new XFailure('REJECTED', false);
+    }
+    return mediaId;
+  }
+
   async publish(
     input: XPublication,
   ): Promise<{ providerPostId: string; permalink: string }> {
@@ -220,49 +268,8 @@ export class XAdapter implements SocialProvider {
     )
       throw new XFailure('INVALID_INPUT', false);
     let mediaId: string | undefined;
-    if (input.image) {
-      const image = input.image;
-      if (
-        !['image/jpeg', 'image/png', 'image/webp'].includes(image.mimeType) ||
-        !(image.bytes instanceof Uint8Array) ||
-        !image.bytes.length ||
-        image.bytes.length > 5_000_000
-      )
-        throw new XFailure('INVALID_INPUT', false);
-      const body = new FormData();
-      body.set(
-        'media',
-        new Blob([new Uint8Array(image.bytes)], { type: image.mimeType }),
-        'image',
-      );
-      body.set('media_category', 'tweet_image');
-      const response = await this.request('https://api.x.com/2/media/upload', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${input.accessToken}` },
-        body,
-      });
-      let result: {
-        data?: { id?: unknown; processing_info?: { state?: unknown } };
-      };
-      try {
-        result = await response.json();
-      } catch {
-        throw new XFailure('REJECTED', false);
-      }
-      if (
-        !result ||
-        typeof result.data?.id !== 'string' ||
-        !/^\d+$/.test(result.data.id)
-      )
-        throw new XFailure('REJECTED', false);
-      mediaId = result.data.id;
-      const state = result.data.processing_info?.state;
-      if (result.data.processing_info && state !== 'succeeded') {
-        if (state === 'pending' || state === 'in_progress')
-          throw new XFailure('MEDIA_PROCESSING', false, undefined, mediaId);
-        throw new XFailure('REJECTED', false);
-      }
-    }
+    if (input.image)
+      mediaId = await this.uploadImage(input.image, input.accessToken);
     const body = {
       ...(input.text ? { text: input.text } : {}),
       ...(mediaId ? { media: { media_ids: [mediaId] } } : {}),

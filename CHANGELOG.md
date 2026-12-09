@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated X media upload and processing checks from post creation.
+
 - Separated LinkedIn image validation and upload from post creation.
 
 - Separated Redis address and numeric connection validation.
