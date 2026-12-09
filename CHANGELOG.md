@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Isolated OAuth callback parameter validation before single-use state consumption.
+
 - Separated X media upload and processing checks from post creation.
 
 - Separated LinkedIn image validation and upload from post creation.

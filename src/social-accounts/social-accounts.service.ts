@@ -100,6 +100,28 @@ function providerIdentity(value: ProviderIdentity): ProviderIdentity {
   return value;
 }
 
+/** Validate OAuth callback parameters before consuming the single-use state. */
+function assertValidCallback(
+  input: CallbackInput,
+): asserts input is CallbackInput & { state: string } {
+  if (
+    !input ||
+    typeof input.state !== 'string' ||
+    !statePattern.test(input.state) ||
+    (typeof input.code !== 'string' && typeof input.error !== 'string') ||
+    (input.code !== undefined &&
+      (typeof input.code !== 'string' ||
+        !input.code ||
+        input.code.length > 4096)) ||
+    (input.error !== undefined &&
+      (typeof input.error !== 'string' ||
+        !input.error ||
+        input.error.length > 1000)) ||
+    (input.code !== undefined && input.error !== undefined)
+  )
+    throw new BadRequestException('Invalid OAuth callback');
+}
+
 @Injectable()
 export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
   private readonly key: Buffer;
@@ -207,22 +229,7 @@ export class SocialAccountsService implements OnModuleInit, OnModuleDestroy {
     return { authorizationUrl, expiresAt };
   }
   async callback(input: CallbackInput): Promise<string> {
-    if (
-      !input ||
-      typeof input.state !== 'string' ||
-      !statePattern.test(input.state) ||
-      (typeof input.code !== 'string' && typeof input.error !== 'string') ||
-      (input.code !== undefined &&
-        (typeof input.code !== 'string' ||
-          !input.code ||
-          input.code.length > 4096)) ||
-      (input.error !== undefined &&
-        (typeof input.error !== 'string' ||
-          !input.error ||
-          input.error.length > 1000)) ||
-      (input.code !== undefined && input.error !== undefined)
-    )
-      throw new BadRequestException('Invalid OAuth callback');
+    assertValidCallback(input);
     const hash = digestState(input.state);
     const state = await this.repository.transaction(async (tx) => {
       const row = await this.repository.lockState(tx, hash);
