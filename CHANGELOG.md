@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Reused Pinterest account and board field checks.
+
 - Reused Facebook Page publishing task validation.
 
 - Separated original storage object metadata validation.

@@ -46,6 +46,18 @@ const SCOPES = [
 const ID = /^\d{1,32}$/;
 const API = 'https://api.pinterest.com/v5';
 
+/** Accept only the numeric identifiers returned by Pinterest. */
+function isPinterestId(value: unknown): value is string {
+  return typeof value === 'string' && ID.test(value);
+}
+
+/** Check provider text that must be present but may contain whitespace. */
+function isBoundedText(value: unknown, maxLength: number): value is string {
+  return (
+    typeof value === 'string' && value.length > 0 && value.length <= maxLength
+  );
+}
+
 /** Detect user credentials that must not appear in provider URLs. */
 function hasUrlCredentials(url: URL): boolean {
   return Boolean(url.username || url.password);
@@ -126,11 +138,8 @@ function parseBoard(entry: unknown): PinterestBoard {
     throw new PinterestFailure('UNAVAILABLE', false);
   const board = entry as Record<string, unknown>;
   if (
-    typeof board.id !== 'string' ||
-    !ID.test(board.id) ||
-    typeof board.name !== 'string' ||
-    !board.name ||
-    board.name.length > 1024 ||
+    !isPinterestId(board.id) ||
+    !isBoundedText(board.name, 1024) ||
     (board.privacy !== undefined && typeof board.privacy !== 'string')
   )
     throw new PinterestFailure('UNAVAILABLE', false);
@@ -152,10 +161,7 @@ function validateBoardOptions(options: {
       (!Number.isInteger(options.pageSize) ||
         options.pageSize < 1 ||
         options.pageSize > 250)) ||
-    (options.bookmark !== undefined &&
-      (typeof options.bookmark !== 'string' ||
-        !options.bookmark ||
-        options.bookmark.length > 4096))
+    (options.bookmark !== undefined && !isBoundedText(options.bookmark, 4096))
   )
     throw new PinterestFailure('INVALID_INPUT', false);
 }
@@ -191,6 +197,22 @@ function parseBoardPage(result: Record<string, unknown>): {
   };
 }
 
+/** Prefer a bounded business name when Pinterest provides one. */
+function accountDisplayName(businessName: unknown, username: string): string {
+  if (
+    typeof businessName === 'string' &&
+    businessName.trim() &&
+    businessName.length <= 255
+  )
+    return businessName;
+  return username;
+}
+
+/** Keep an optional profile image only when it is a safe HTTPS URL. */
+function accountAvatar(value: unknown): string | undefined {
+  return typeof value === 'string' && validHttps(value) ? value : undefined;
+}
+
 /** Validate and map the provider account returned after authorization. */
 function parseAccount(account: Record<string, unknown>): {
   providerAccountId: string;
@@ -198,25 +220,13 @@ function parseAccount(account: Record<string, unknown>): {
   accountHandle: string;
   avatarUrl?: string;
 } {
-  if (
-    typeof account.id !== 'string' ||
-    !ID.test(account.id) ||
-    typeof account.username !== 'string' ||
-    !account.username ||
-    account.username.length > 255
-  )
+  if (!isPinterestId(account.id) || !isBoundedText(account.username, 255))
     throw new PinterestFailure('UNAVAILABLE', false);
-  const displayName =
-    typeof account.business_name === 'string' &&
-    account.business_name.trim() &&
-    account.business_name.length <= 255
-      ? account.business_name
-      : account.username;
-  const avatarUrl =
-    typeof account.profile_image === 'string' &&
-    validHttps(account.profile_image)
-      ? account.profile_image
-      : undefined;
+  const displayName = accountDisplayName(
+    account.business_name,
+    account.username,
+  );
+  const avatarUrl = accountAvatar(account.profile_image);
   return {
     providerAccountId: account.id,
     displayName,
@@ -416,8 +426,7 @@ export class PinterestAdapter implements SocialProvider {
   private validatePublication(input: PinterestPublication): void {
     if (
       !input ||
-      typeof input.boardId !== 'string' ||
-      !ID.test(input.boardId) ||
+      !isPinterestId(input.boardId) ||
       typeof input.imageUrl !== 'string' ||
       input.imageUrl.length > 8192 ||
       !validHttps(input.imageUrl) ||
