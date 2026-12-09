@@ -65,7 +65,7 @@ export class DesignsService {
       updatedAt: doc.updatedAt,
     };
   }
-  async get(subject: string, postId: string) {
+  get(subject: string, postId: string) {
     return this.withPost(subject, postId, async (tx) => {
       const doc = await this.repository.findDocument(tx, postId);
       if (!doc) throw new NotFoundException('Design not found');
@@ -78,7 +78,7 @@ export class DesignsService {
       return this.map(doc, version);
     });
   }
-  async save(
+  save(
     subject: string,
     postId: string,
     expectedVersion: number,
