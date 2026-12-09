@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Documented async test doubles for social-accounts.
+
 - Documented async test doubles for facebook-selection.
 
 - Documented async test doubles for tiktok.

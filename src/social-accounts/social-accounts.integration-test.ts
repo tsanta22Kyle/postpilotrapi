@@ -20,8 +20,10 @@ describe.skipIf(!url)('social OAuth persistence on PostgreSQL', () => {
     const registry = new SocialProviderRegistry();
     let exchanges = 0;
     registry.register('PINTEREST', {
+      // Match the asynchronous dependency contract. skipcq: JS-0116
       authorizationUrl: async ({ state }) =>
         `https://provider.example/auth?state=${state}`,
+      // Match the asynchronous dependency contract. skipcq: JS-0116
       exchange: async () => {
         exchanges++;
         return {
@@ -106,6 +108,7 @@ describe.skipIf(!url)('social OAuth persistence on PostgreSQL', () => {
         owner,
         accounts[0].id,
         'PINTEREST',
+        // Match the asynchronous dependency contract. skipcq: JS-0116
         async (account) => {
           expect(account.accessToken).toBe('access-secret');
           return { authorized: true };
@@ -117,6 +120,7 @@ describe.skipIf(!url)('social OAuth persistence on PostgreSQL', () => {
           outsider,
           accounts[0].id,
           'PINTEREST',
+          // Match the asynchronous dependency contract. skipcq: JS-0116
           async () => null,
         ),
       ).rejects.toThrow();
@@ -125,6 +129,7 @@ describe.skipIf(!url)('social OAuth persistence on PostgreSQL', () => {
           owner,
           accounts[0].id,
           'TIKTOK',
+          // Match the asynchronous dependency contract. skipcq: JS-0116
           async () => null,
         ),
       ).rejects.toThrow();
@@ -145,6 +150,7 @@ describe.skipIf(!url)('social OAuth persistence on PostgreSQL', () => {
           owner,
           accounts[0].id,
           'PINTEREST',
+          // Match the asynchronous dependency contract. skipcq: JS-0116
           async () => null,
         ),
       ).rejects.toThrow();
