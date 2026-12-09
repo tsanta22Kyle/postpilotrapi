@@ -62,6 +62,11 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified boolean and timezone-validation expressions while preserving authorization, persistence and input-validation behavior.
+- Validate required brand and campaign creation fields before persistence and retain a narrowed publication success time in quota calculations.
+- Separated analytics query, snapshot, count and conflict validation from aggregation.
+- Split layered design preview geometry and image, text and shape rendering into focused helpers.
+- Set the JavaScript analyzer's documented high complexity threshold explicitly to focus reviews on high-risk functions.
 - Refined DeepSource test and generated-file patterns and replaced credential-like configuration examples with an empty placeholder and per-run test values.
 - Reused the validated queue job identifier across lease and completion operations without non-null assertions.
 - Documented targeted DeepSource exceptions for framework-required NestJS module classes.

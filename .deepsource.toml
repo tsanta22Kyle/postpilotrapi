@@ -27,6 +27,7 @@ enabled = true
   environment = ["nodejs", "vitest"]
   module_system = "es-modules"
   dialect = "typescript"
+  cyclomatic_complexity_threshold = "high"
   dependency_file_paths = [
     "package.json",
     "tsconfig.json",
