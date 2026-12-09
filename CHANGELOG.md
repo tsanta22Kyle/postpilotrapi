@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Separated first-success quota consumption.
+
 - Separated terminal asset processing failure handling.
 
 - Separated post listing date range validation.

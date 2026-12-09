@@ -111,6 +111,23 @@ export class QuotaCoordinator {
     private readonly config: BillingConfig,
     private readonly store: QuotaStore,
   ) {}
+
+  /** Freeze the billing month when the first destination succeeds. */
+  private async consumeFirstSuccess(
+    tx: QuotaTransaction,
+    record: QuotaRecord,
+    postId: string,
+    succeededAt?: Date,
+  ): Promise<void> {
+    if (!succeededAt) throw new Error('Success time required');
+    if (record.state !== 'RESERVED')
+      throw new Error('Quota reservation released');
+    const account = await tx.account();
+    const frozen = freezeFirstSuccess(postId, succeededAt, account.timezone);
+    record.state = 'CONSUMED';
+    record.period = frozen.period;
+    record.timezone = frozen.timeZone;
+  }
   async reserve(
     accountId: string,
     postId: string,
@@ -194,14 +211,7 @@ export class QuotaCoordinator {
       validateOutcomeTransition(destination.state, outcome);
       destination.state = outcome;
       if (outcome === 'SUCCESS' && record.state !== 'CONSUMED') {
-        if (!succeededAt) throw new Error('Success time required');
-        if (record.state !== 'RESERVED')
-          throw new Error('Quota reservation released');
-        const account = await tx.account(),
-          frozen = freezeFirstSuccess(postId, succeededAt, account.timezone);
-        record.state = 'CONSUMED';
-        record.period = frozen.period;
-        record.timezone = frozen.timeZone;
+        await this.consumeFirstSuccess(tx, record, postId, succeededAt);
       } else if (
         record.state === 'RESERVED' &&
         record.destinations.every(
