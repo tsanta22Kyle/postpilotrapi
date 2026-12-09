@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified post creation validation for platforms and reference assets.
+
 - Documented asynchronous campaign validation contracts for DeepSource.
 
 - Documented asynchronous brand service contracts for DeepSource analysis.

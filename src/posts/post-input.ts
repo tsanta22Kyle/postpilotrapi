@@ -80,6 +80,7 @@ function dateTime(value: unknown): Date {
     throw new BadRequestException('Invalid date-time');
   return result;
 }
+/** Validate a bounded list of non-empty strings. */
 function stringArray(value: unknown, name: string, nonempty = false): string[] {
   if (
     !Array.isArray(value) ||
@@ -92,6 +93,30 @@ function stringArray(value: unknown, name: string, nonempty = false): string[] {
     throw new BadRequestException(`Invalid ${name}`);
   return value as string[];
 }
+/** Validate distinct, supported publication platforms. */
+function parsePlatforms(value: unknown): string[] {
+  const selected = stringArray(value, 'platforms', true);
+  if (
+    new Set(selected).size !== selected.length ||
+    selected.some((platform) => !platforms.includes(platform))
+  )
+    throw new BadRequestException('Invalid platforms');
+  return selected;
+}
+
+/** Validate the optional set of reference asset identifiers. */
+function parseReferenceAssets(value: unknown): string[] {
+  const references =
+    value === undefined ? [] : stringArray(value, 'referenceAssetIds');
+  if (
+    new Set(references).size !== references.length ||
+    references.some((referenceId) => !isUuid(referenceId))
+  )
+    throw new BadRequestException('Invalid referenceAssetIds');
+  return references;
+}
+
+/** Validate a new post and apply defaults for optional references. */
 export function parseCreatePost(input: unknown): CreatePostInput {
   const data = record(input);
   if (
@@ -111,12 +136,7 @@ export function parseCreatePost(input: unknown): CreatePostInput {
   )
     throw new BadRequestException('Invalid post');
   const brandId = requireUuid(data.brandId, 'brandId');
-  const selected = stringArray(data.platforms, 'platforms', true);
-  if (
-    new Set(selected).size !== selected.length ||
-    selected.some((item) => !platforms.includes(item))
-  )
-    throw new BadRequestException('Invalid platforms');
+  const selected = parsePlatforms(data.platforms);
   if (
     typeof data.postType !== 'string' ||
     !['IMAGE', 'TEXT'].includes(data.postType) ||
@@ -130,15 +150,7 @@ export function parseCreatePost(input: unknown): CreatePostInput {
     data.brief.length > 5000
   )
     throw new BadRequestException('Invalid brief');
-  const references =
-    data.referenceAssetIds === undefined
-      ? []
-      : stringArray(data.referenceAssetIds, 'referenceAssetIds');
-  if (
-    new Set(references).size !== references.length ||
-    references.some((id) => !isUuid(id))
-  )
-    throw new BadRequestException('Invalid referenceAssetIds');
+  const references = parseReferenceAssets(data.referenceAssetIds);
   return {
     brandId,
     ...(data.campaignId === undefined
