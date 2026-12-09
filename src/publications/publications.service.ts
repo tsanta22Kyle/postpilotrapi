@@ -31,6 +31,15 @@ type Row = {
   retryOfPublicationId: string | null;
   createdAt: Date;
 };
+
+/** Parse an optional publication date filter. */
+function parseFilterDate(value: unknown): Date | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !Number.isFinite(new Date(value).getTime()))
+    throw new BadRequestException('Invalid date');
+  return new Date(value);
+}
+
 @Injectable()
 export class PublicationsService {
   constructor(
@@ -80,14 +89,8 @@ export class PublicationsService {
       (typeof input.status !== 'string' || !statuses.includes(input.status))
     )
       throw new BadRequestException('Invalid status');
-    const date = (v: unknown) => {
-      if (v === undefined) return undefined;
-      if (typeof v !== 'string' || !Number.isFinite(new Date(v).getTime()))
-        throw new BadRequestException('Invalid date');
-      return new Date(v);
-    };
-    const from = date(input.from),
-      to = date(input.to),
+    const from = parseFilterDate(input.from),
+      to = parseFilterDate(input.to),
       { cursor, limit } = parsePagination(input.cursor, input.limit);
     if (from && to && from >= to)
       throw new BadRequestException('Invalid date range');
