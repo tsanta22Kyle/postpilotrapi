@@ -51,6 +51,43 @@ export class QueueExecution {
     }
   }
 
+  /** Finish cancellation only if this worker still owns the claim. */
+  private async finishCancellation(
+    jobId: string,
+    token: string,
+    fence: bigint,
+  ): Promise<void> {
+    let cancelled: boolean;
+    try {
+      cancelled = await this.withAvailableState(() =>
+        this.store.cancelClaim(jobId, token, fence),
+      );
+    } catch {
+      throw new Error('Job state unavailable');
+    }
+    if (!cancelled) throw new Error('Job lease lost');
+  }
+
+  /** Record failure and choose a retryable or terminal queue error. */
+  private async finishFailure(
+    jobId: string,
+    token: string,
+    fence: bigint,
+    terminal: boolean,
+  ): Promise<never> {
+    let failed: boolean;
+    try {
+      failed = await this.withAvailableState(() =>
+        this.store.fail(jobId, token, fence, terminal, 'HANDLER_FAILED'),
+      );
+    } catch {
+      throw new Error('Job state unavailable');
+    }
+    if (!failed) throw new Error('Job lease lost');
+    if (terminal) throw new UnrecoverableError('Background job failed');
+    throw new Error('Background job failed');
+  }
+
   /** Record cancellation or failure while rejecting work that has lost its lease. */
   private async handleFailure(
     error: unknown,
@@ -82,31 +119,13 @@ export class QueueExecution {
         error instanceof Error &&
         error.name === 'AbortError')
     ) {
-      let cancelled: boolean;
-      try {
-        cancelled = await this.withAvailableState(() =>
-          this.store.cancelClaim(jobId, token, fence),
-        );
-      } catch {
-        throw new Error('Job state unavailable');
-      }
-      if (!cancelled) throw new Error('Job lease lost');
+      await this.finishCancellation(jobId, token, fence);
       return;
     }
     if (error instanceof HandlerUnavailable)
       throw new UnrecoverableError('Background job handler unavailable');
     const terminal = attemptNumber >= maxAttempts;
-    let failed: boolean;
-    try {
-      failed = await this.withAvailableState(() =>
-        this.store.fail(jobId, token, fence, terminal, 'HANDLER_FAILED'),
-      );
-    } catch {
-      throw new Error('Job state unavailable');
-    }
-    if (!failed) throw new Error('Job lease lost');
-    if (terminal) throw new UnrecoverableError('Background job failed');
-    throw new Error('Background job failed');
+    return this.finishFailure(jobId, token, fence, terminal);
   }
 
   async execute(queue: QueueName, job: Job<QueuePayload>): Promise<void> {
