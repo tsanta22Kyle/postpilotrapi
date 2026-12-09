@@ -209,6 +209,32 @@ export class FacebookAdapter implements SocialProvider {
       throw new FacebookFailure('UNAUTHORIZED', false);
     return granted;
   }
+  /** Select a Page only when the user can create or manage content. */
+  private eligiblePage(
+    page: { id?: unknown; name?: unknown; tasks?: unknown },
+    seen: Set<string>,
+  ): { id: string; name: string } | undefined {
+    if (
+      !page ||
+      typeof page !== 'object' ||
+      typeof page.id !== 'string' ||
+      !/^\d+$/.test(page.id) ||
+      typeof page.name !== 'string' ||
+      !page.name ||
+      !Array.isArray(page.tasks)
+    )
+      throw new FacebookFailure('REJECTED', false);
+    if (
+      page.tasks.some(
+        (task) => typeof task === 'string' && CONTENT_TASKS.includes(task),
+      ) &&
+      !seen.has(page.id)
+    ) {
+      return { id: page.id, name: page.name };
+    }
+    return undefined;
+  }
+
   async listPages(
     pendingToken: string,
   ): Promise<Array<{ id: string; name: string }>> {
@@ -232,24 +258,10 @@ export class FacebookAdapter implements SocialProvider {
         name?: unknown;
         tasks?: unknown;
       }>) {
-        if (
-          !page ||
-          typeof page !== 'object' ||
-          typeof page.id !== 'string' ||
-          !/^\d+$/.test(page.id) ||
-          typeof page.name !== 'string' ||
-          !page.name ||
-          !Array.isArray(page.tasks)
-        )
-          throw new FacebookFailure('REJECTED', false);
-        if (
-          page.tasks.some(
-            (task) => typeof task === 'string' && CONTENT_TASKS.includes(task),
-          ) &&
-          !seen.has(page.id)
-        ) {
-          seen.add(page.id);
-          result.push({ id: page.id, name: page.name });
+        const eligible = this.eligiblePage(page, seen);
+        if (eligible) {
+          seen.add(eligible.id);
+          result.push(eligible);
         }
       }
       const paging = pages.paging as
