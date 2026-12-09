@@ -62,6 +62,8 @@ Notable changes to the PostPilotR backend are recorded here. Entries are added u
 
 ### Changed
 
+- Clarified validation of provider permissions and account handles.
+
 - Documented TikTok creator lookup async error behavior.
 
 - Documented Pinterest board discovery async validation behavior.

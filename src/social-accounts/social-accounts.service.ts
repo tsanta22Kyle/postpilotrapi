@@ -53,6 +53,23 @@ function hasValidProviderTokens(value: ProviderIdentity): boolean {
   );
 }
 
+/** Verify the scopes and optional account handle supplied by the provider. */
+function hasValidProviderMetadata(value: ProviderIdentity): boolean {
+  return (
+    Array.isArray(value.permissions) &&
+    value.permissions.length <= 100 &&
+    value.permissions.every(
+      (permission) =>
+        typeof permission === 'string' &&
+        permission.length > 0 &&
+        permission.length <= 256,
+    ) &&
+    (value.accountHandle == null ||
+      (typeof value.accountHandle === 'string' &&
+        value.accountHandle.length <= 256))
+  );
+}
+
 /** Validate provider data before it is encrypted and persisted. */
 function providerIdentity(value: ProviderIdentity): ProviderIdentity {
   if (
@@ -64,14 +81,7 @@ function providerIdentity(value: ProviderIdentity): ProviderIdentity {
     !value.displayName ||
     value.displayName.length > 200 ||
     !hasValidProviderTokens(value) ||
-    !Array.isArray(value.permissions) ||
-    value.permissions.length > 100 ||
-    value.permissions.some(
-      (p) => typeof p !== 'string' || !p || p.length > 256,
-    ) ||
-    (value.accountHandle != null &&
-      (typeof value.accountHandle !== 'string' ||
-        value.accountHandle.length > 256))
+    !hasValidProviderMetadata(value)
   )
     throw new ServiceUnavailableException('Invalid provider identity');
   if (value.avatarUrl != null) {
