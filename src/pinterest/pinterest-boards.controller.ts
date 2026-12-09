@@ -13,6 +13,34 @@ import { SocialProviderRegistry } from '../social-accounts/social-provider.js';
 import type { PinterestAdapter } from './pinterest-adapter.js';
 
 type AuthenticatedRequest = Request & { auth: { subject: string } };
+
+/** Validate board pagination without exposing provider-specific limits. */
+function parseBoardPagination(
+  cursor: unknown,
+  limit: unknown,
+): {
+  pageSize: number;
+  bookmark: string | undefined;
+} {
+  if (
+    cursor !== undefined &&
+    (typeof cursor !== 'string' || !cursor || cursor.length > 4096)
+  )
+    throw new BadRequestException('Invalid cursor');
+  if (
+    limit !== undefined &&
+    (typeof limit !== 'string' ||
+      !/^[0-9]+$/.test(limit) ||
+      Number(limit) < 1 ||
+      Number(limit) > 100)
+  )
+    throw new BadRequestException('Invalid limit');
+  return {
+    pageSize: limit === undefined ? 20 : Number(limit),
+    bookmark: cursor as string | undefined,
+  };
+}
+
 @Controller('social-accounts/:socialAccountId/pinterest-boards')
 export class PinterestBoardsController {
   constructor(
@@ -27,19 +55,7 @@ export class PinterestBoardsController {
     @Query('cursor') cursor: unknown,
     @Query('limit') limit: unknown,
   ) {
-    if (
-      cursor !== undefined &&
-      (typeof cursor !== 'string' || !cursor || cursor.length > 4096)
-    )
-      throw new BadRequestException('Invalid cursor');
-    if (
-      limit !== undefined &&
-      (typeof limit !== 'string' ||
-        !/^[0-9]+$/.test(limit) ||
-        Number(limit) < 1 ||
-        Number(limit) > 100)
-    )
-      throw new BadRequestException('Invalid limit');
+    const pagination = parseBoardPagination(cursor, limit);
     const provider = this.providers.get('PINTEREST');
     if (
       !('listBoards' in provider) ||
@@ -54,10 +70,7 @@ export class PinterestBoardsController {
       accountId,
       'PINTEREST',
       async (account) => {
-        const page = await adapter.listBoards(account.accessToken, {
-          pageSize: limit === undefined ? 20 : Number(limit),
-          bookmark: cursor as string | undefined,
-        });
+        const page = await adapter.listBoards(account.accessToken, pagination);
         return {
           data: page.items.map((item) => ({ id: item.id, name: item.name })),
           page: { hasMore: page.bookmark !== null, nextCursor: page.bookmark },
